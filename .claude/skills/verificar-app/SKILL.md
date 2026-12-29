@@ -8,6 +8,10 @@ description: Check Personal Library end to end, beyond the unit tests - the real
 Never point the app at the user's real library or at the real `~/.personal_library`: every
 step below uses temporary ones. Run steps 1 and 2 in parallel. `python` is the one of `.venv`.
 
+First, `python -m pip install -r requirements-dev.txt`: with a package missing (`flet-web`),
+`flet run` installs it by itself, and with the isolated profile of step 3 leaves a `pip/` cache
+in the repository.
+
 ## 1. Tests and lint
 
 `python -m ruff check .` and `python -m pytest -rs`. To go faster, run `tests/ui` and the rest
