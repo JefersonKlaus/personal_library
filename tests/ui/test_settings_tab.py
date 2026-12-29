@@ -3,7 +3,7 @@ import asyncio
 import inspect
 
 from helpers import FakePage, log_lines, open_library
-from src.core.settings import Settings
+from src.core.settings import DEFAULT_MODEL, Settings
 
 GALLERY, SETTINGS = 0, 3  # positions of the tabs
 
@@ -83,7 +83,7 @@ def test_groq_key_and_model_are_saved(app, monkeypatch):
     settings_tab.ai_model_field.value = ""
     settings_tab.on_ai_change(None)
     assert app.settings.groq_api_key == "gsk_abc"
-    assert app.settings.groq_model == "llama-3.3-70b-versatile"  # empty = default model
+    assert app.settings.groq_model == DEFAULT_MODEL  # empty = default model
     assert settings_tab.ai_status.value.startswith("Chave configurada")
     assert app.import_tab.cb_ai.visible
 

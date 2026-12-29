@@ -148,9 +148,10 @@ and click **Importar para a biblioteca**, just like in a normal import.
 - **Key**: it is saved in the settings (`~/.personal_library/settings.json`, in plain text).
   If you would rather not save it, leave the field empty and set the `GROQ_API_KEY`
   environment variable (the option appears in Importar all the same).
-- **Model**: `llama-3.3-70b-versatile` by default. If Groq retires that model, the app says
+- **Model**: `openai/gpt-oss-120b` by default. If Groq retires that model, the app says
   so; change the **Modelo** field (Configurações) to one from the list at
-  <https://console.groq.com/docs/models>.
+  <https://console.groq.com/docs/models>. Settings saved with the old default
+  (`llama-3.3-70b-versatile`, shut down by Groq in August 2026) move to the new one alone.
 - **Free plan limits**: when Groq asks to wait (error 429), the app waits the given time and
   tries again (up to 4 times). A refused key or no connection stops the queries; the books
   already analysed stay in the list. **Cancelar** stops it at any moment.

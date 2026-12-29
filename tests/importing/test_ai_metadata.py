@@ -15,7 +15,7 @@ class FakeClient:
         self.answers = answers
         self.sent = []
 
-    def chat_json(self, system, user, cancel=None):
+    def chat_json(self, system, user, cancel=None, schema=None):
         clues = json.loads(user)
         self.sent.append(clues)
         answer = self.answers[clues["file_name"]]
@@ -41,6 +41,15 @@ def test_parse_answer_tolerates_bad_types():
         2012, "7", "", 1.0)
     empty = ai_metadata.parse_answer({"year": 99999, "volume": "x", "confidence": "?"})
     assert (empty.year, empty.volume, empty.confidence, empty.authors) == (None, None, 0.0, [])
+
+
+def test_schema_prompt_and_answer_have_the_same_fields():
+    """Strict mode refuses optional keys, and a key missing from the prompt goes unexplained."""
+    schema = ai_metadata.ANSWER_SCHEMA
+    fields = {field.name for field in dataclasses.fields(ai_metadata.AiBook)}
+    assert set(schema["properties"]) == set(schema["required"]) == fields
+    assert schema["additionalProperties"] is False
+    assert all(f'"{name}":' in ai_metadata.SYSTEM_PROMPT for name in fields)
 
 
 def test_apply_answer_fills_fields_and_clears_resolved_warnings():

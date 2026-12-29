@@ -49,6 +49,20 @@ Rules:
   volume 2). If the book is not part of a series, use null for series and volume.
 - Never invent: use null (or []) when the clues do not tell you."""
 
+# The same keys as in SYSTEM_PROMPT. Strict mode wants every key required and no others.
+_ANSWER_FIELDS = {
+    "title": {"type": ["string", "null"]},
+    "authors": {"type": "array", "items": {"type": "string"}},
+    "series": {"type": ["string", "null"]},
+    "volume": {"type": ["number", "null"]},
+    "year": {"type": ["integer", "null"]},
+    "publisher": {"type": ["string", "null"]},
+    "language": {"type": ["string", "null"]},
+    "confidence": {"type": "number"},
+}
+ANSWER_SCHEMA = {"type": "object", "properties": _ANSWER_FIELDS,
+                 "required": list(_ANSWER_FIELDS), "additionalProperties": False}
+
 
 @dataclass
 class AiBook:
@@ -115,7 +129,7 @@ def book_clues(entry: BookEntry) -> dict:
 def ask_ai(client: GroqClient, entry: BookEntry,
            cancel: threading.Event | None = None) -> AiBook:
     clues = json.dumps(book_clues(entry), ensure_ascii=False)
-    return parse_answer(client.chat_json(SYSTEM_PROMPT, clues, cancel))
+    return parse_answer(client.chat_json(SYSTEM_PROMPT, clues, cancel, ANSWER_SCHEMA))
 
 
 def _other_standalone_book(entry: BookEntry, answer: AiBook) -> bool:

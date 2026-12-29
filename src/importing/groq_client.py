@@ -13,7 +13,13 @@ import urllib.error
 import urllib.request
 from typing import Callable
 
-DEFAULT_MODEL = "llama-3.3-70b-versatile"
+DEFAULT_MODEL = "openai/gpt-oss-120b"
+# Shut down by Groq on 2026-08-16 (https://console.groq.com/docs/deprecations). The first
+# was the default of the app, so it is in the settings.json of whoever used it before.
+RETIRED_MODELS = ("llama-3.3-70b-versatile", "llama-3.1-8b-instant")
+# Models that follow a JSON schema to the letter ("strict"); the others only promise JSON.
+# https://console.groq.com/docs/structured-outputs
+STRICT_SCHEMA_MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b")
 # GROQ_BASE_URL allows pointing to a proxy (or to a test server).
 BASE_URL = os.environ.get("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 API_KEY_ENV = "GROQ_API_KEY"  # used when the key field is left empty
@@ -42,12 +48,15 @@ class GroqClient:
         self.max_retries = max_retries
         self.sleep = sleep
 
-    def chat_json(self, system: str, user: str,
-                  cancel: threading.Event | None = None) -> dict:
-        """Sends the conversation and returns the JSON object the model answered."""
+    def chat_json(self, system: str, user: str, cancel: threading.Event | None = None,
+                  schema: dict | None = None) -> dict:
+        """Sends the conversation and returns the JSON object the model answered.
+
+        With a `schema`, the models that support it can only answer in that format; the
+        others get the plain JSON mode, so the caller still has to check the values."""
         body = json.dumps({
             "model": self.model, "temperature": 0,
-            "response_format": {"type": "json_object"},
+            "response_format": self._response_format(schema),
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": user}],
         }).encode("utf-8")
@@ -65,6 +74,12 @@ class GroqClient:
             else:
                 self.sleep(wait)
         raise GroqError("A Groq continua recusando (limite de uso). Tente de novo mais tarde.")
+
+    def _response_format(self, schema: dict | None) -> dict:
+        if schema is None or self.model not in STRICT_SCHEMA_MODELS:
+            return {"type": "json_object"}
+        return {"type": "json_schema",
+                "json_schema": {"name": "answer", "strict": True, "schema": schema}}
 
     def _post(self, path: str, body: bytes) -> dict:
         request = urllib.request.Request(

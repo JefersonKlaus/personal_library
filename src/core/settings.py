@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
-from ..importing.groq_client import DEFAULT_MODEL
+from ..importing.groq_client import DEFAULT_MODEL, RETIRED_MODELS
 from .models import ImportOptions
 from .paths import SETTINGS_FILE
 
@@ -55,6 +55,8 @@ def load_settings(path: Path = SETTINGS_FILE) -> Settings:
         value, default = raw.get(item.name), getattr(settings, item.name)
         if value is not None and isinstance(value, type(default)):
             setattr(settings, item.name, value)
+    if settings.groq_model.strip() in RETIRED_MODELS:  # saved by an older version
+        settings.groq_model = DEFAULT_MODEL
     settings.last_sources = [s for s in settings.last_sources if isinstance(s, str)]
     return settings
 

@@ -30,6 +30,14 @@ def test_tolerates_corrupt_or_wrong_types(tmp_path):
     assert settings.load_settings(path) == settings.Settings()
 
 
+def test_retired_groq_model_is_replaced(tmp_path):
+    path = tmp_path / "s.json"
+    path.write_text(json.dumps({"groq_model": "llama-3.3-70b-versatile"}))
+    assert settings.load_settings(path).groq_model == settings.DEFAULT_MODEL
+    path.write_text(json.dumps({"groq_model": "outro/modelo"}))  # chosen by the user: stays
+    assert settings.load_settings(path).groq_model == "outro/modelo"
+
+
 def test_missing_file_gives_defaults(tmp_path):
     assert settings.load_settings(tmp_path / "nada.json") == settings.Settings()
 

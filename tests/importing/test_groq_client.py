@@ -68,6 +68,22 @@ def test_sends_json_request_and_parses_answer(groq):
     assert [m["role"] for m in request["body"]["messages"]] == ["system", "user"]
 
 
+def test_schema_only_for_the_models_that_support_it(groq):
+    schema = {"type": "object", "properties": {}, "required": [], "additionalProperties": False}
+    groq.answer("{}")
+    groq.answer("{}")
+    GroqClient("k", base_url=groq.url).chat_json("s", "u", schema=schema)  # default model
+    _client(groq).chat_json("s", "u", schema=schema)
+    formats = [request["body"]["response_format"] for request in groq.requests]
+    assert formats[0] == {"type": "json_schema",
+                          "json_schema": {"name": "answer", "strict": True, "schema": schema}}
+    assert formats[1] == {"type": "json_object"}
+
+
+def test_default_model_is_not_a_retired_one():
+    assert groq_client.DEFAULT_MODEL not in groq_client.RETIRED_MODELS
+
+
 def test_invalid_key_is_fatal(groq):
     groq.answer({"error": {"message": "Invalid API Key"}}, status=401)
     with pytest.raises(GroqError, match="Chave da API") as info:
@@ -83,7 +99,8 @@ def test_unknown_model_is_fatal(groq):
 
 
 def test_rate_limit_waits_and_retries(groq):
-    """429: waits for the Retry-After (or the 'try again in 1.5s' of the message) and tries again."""
+    """429: waits for the Retry-After (or the 'try again in 1.5s' of the message) and tries
+    again."""
     groq.answer({"error": {"message": "Rate limit"}}, status=429, headers={"retry-after": "3"})
     groq.answer({"error": {"message": "Please try again in 250ms."}}, status=429)
     groq.answer({"error": {"message": "overloaded"}}, status=503)

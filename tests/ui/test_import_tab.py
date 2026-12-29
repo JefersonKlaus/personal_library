@@ -273,7 +273,7 @@ def test_scan_with_ai_fills_the_review_list(app, tmp_path, make_pdf, monkeypatch
 
     sent = []
 
-    def fake_chat(self, system, user, cancel=None):
+    def fake_chat(self, system, user, cancel=None, schema=None):
         sent.append((self.api_key, user))
         return {"title": "Título da IA", "authors": ["Ana Souza"], "series": "Coleção",
                 "volume": 2, "year": 2001, "publisher": "Editora", "language": "pt",
@@ -299,7 +299,7 @@ def test_scan_with_ai_fills_the_review_list(app, tmp_path, make_pdf, monkeypatch
 def test_ai_failure_keeps_the_app_guess(app, tmp_path, make_pdf, monkeypatch):
     from src.importing.groq_client import GroqClient, GroqError
 
-    def fake_chat(self, system, user, cancel=None):
+    def fake_chat(self, system, user, cancel=None, schema=None):
         raise GroqError("Chave da API recusada", fatal=True)
 
     monkeypatch.setattr(GroqClient, "chat_json", fake_chat)
