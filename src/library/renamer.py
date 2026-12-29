@@ -31,7 +31,8 @@ def title_fields(title: str) -> dict[str, str]:
     return {"title": title, "sort": title_sort(title)}
 
 
-def rename_book(cli: LibraryCli, library: Path, book: LibraryBook, new_title: str) -> tuple[bool, str]:
+def rename_book(cli: LibraryCli, library: Path, book: LibraryBook,
+                new_title: str) -> tuple[bool, str]:
     """Renames a book. Returns (ok, error)."""
     title = clean_name(new_title, "do livro")
     if title == book.title:

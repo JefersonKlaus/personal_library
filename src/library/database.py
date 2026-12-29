@@ -167,7 +167,8 @@ def load_library(library: Path | str) -> list[LibraryBook]:
                     books[book_id].tags = sorted(names, key=str.casefold)
         if {"books_series_link", "series"} <= tables:
             for book_id, name in conn.execute(
-                    "SELECT l.book, s.name FROM books_series_link l JOIN series s ON s.id = l.series"):
+                    "SELECT l.book, s.name FROM books_series_link l "
+                    "JOIN series s ON s.id = l.series"):
                 if book_id in books:
                     books[book_id].series = name
         if {"books_publishers_link", "publishers"} <= tables:

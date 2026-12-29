@@ -122,8 +122,11 @@ def plan_export(books: list[LibraryBook], library: Path, dest_root: Path,
         name = book.title
         if book.series and same_name[(fold(book.title), fold(book.authors_text))] > 1:
             name = f"{book.title} - Vol. {book.series_index:g}"
-        base = dest_root / sanitize_component((book.authors or ["Unknown"])[0], limit, "Unknown") \
-            / sanitize_component(name, limit, "Sem título") if options.folder_per_book else dest_root
+        base = dest_root
+        if options.folder_per_book:
+            author = (book.authors or ["Unknown"])[0]
+            base = (dest_root / sanitize_component(author, limit, "Unknown")
+                    / sanitize_component(name, limit, "Sem título"))
         item.files, exists = _free_targets(base, book_stem(name, book.authors_text, limit),
                                            sources, taken, options.folder_per_book)
         taken.update(str(target).casefold() for _src, target in item.files)

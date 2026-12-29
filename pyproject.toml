@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "reportlab>=4.0"]
+dev = ["pytest>=8.0", "reportlab>=4.0", "ruff>=0.17"]
 
 # `flet run` (with no arguments) runs the main.py of this folder (the code lives in src/).
 [tool.flet]
@@ -30,3 +30,11 @@ copyright = "Copyright (c) 2026 Jeferson Klaus"
 testpaths = ["tests"]
 # "." for `import src...`, "tests" for `import helpers` from the test folders.
 pythonpath = [".", "tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# Mistakes only (undefined names, unused imports, common bugs), no style rewriting.
+select = ["E", "F", "W", "B"]
+ignore = ["B007", "B905"]  # loop variable not used in the loop; zip() without strict=

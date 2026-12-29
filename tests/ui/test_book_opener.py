@@ -35,7 +35,8 @@ def test_missing_file_is_reported(app, make_library, tmp_path):
     root = open_library(app, make_library, tmp_path)
     book = app.books[0]
     asyncio.run(app.opener.open(book, root / "sumiu.pdf"))
-    assert app.opener.reader is None and log_lines(app)[-1] == "Arquivo não encontrado na biblioteca."
+    assert app.opener.reader is None
+    assert log_lines(app)[-1] == "Arquivo não encontrado na biblioteca."
 
 
 # ---------------------------------------------------------------- the app side

@@ -24,9 +24,11 @@ def test_sort_orders(make_library, tmp_path):
 
 
 def test_sort_by_series_puts_volumes_in_order():
-    books = [database.LibraryBook(id=1, title="OPM - Vol 18", series="One Punch Man", series_index=18),
+    books = [database.LibraryBook(id=1, title="OPM - Vol 18", series="One Punch Man",
+                                  series_index=18),
              database.LibraryBook(id=2, title="Avulso"),
-             database.LibraryBook(id=3, title="OPM - Vol 2", series="One Punch Man", series_index=2),
+             database.LibraryBook(id=3, title="OPM - Vol 2", series="One Punch Man",
+                                  series_index=2),
              database.LibraryBook(id=4, title="Berserk - Vol 1", series="Berserk", series_index=1)]
     assert [b.id for b in search.sort_books(books, "series")] == [4, 3, 1, 2]
 

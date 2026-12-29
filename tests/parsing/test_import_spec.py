@@ -72,7 +72,8 @@ def test_each_parameter_fills_only_its_field():
     """The title is exactly the @name; the volume goes to Vol. (number in the series)."""
     parsed, _ = _apply("@name - @vol; @auth=One", "One Punch Man - Vol 16")
     assert (parsed.title, parsed.author, parsed.series_index) == ("One Punch Man", "One", 16)
-    # Without @series the series comes from @name: the library drops the volume of a book with no series.
+    # Without @series the series comes from @name: the library drops the volume of a
+    # book with no series.
     assert parsed.series == "One Punch Man" and parsed.series_from_name
     parsed, _ = _apply("@name - @vol; @series=Coleção OPM", "One Punch Man - Vol 16")
     assert (parsed.title, parsed.series, parsed.series_from_name) == (

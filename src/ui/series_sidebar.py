@@ -33,7 +33,8 @@ class SeriesSidebar:
     # ------------------------------------------------------------------ list
 
     def refresh(self, books: list[LibraryBook]) -> None:
-        """Rebuilds the list; if the chosen series is gone (renamed/deleted), goes back to 'Todos'."""
+        """Rebuilds the list; if the chosen series is gone (renamed/deleted), goes back
+        to 'Todos'."""
         self.books = books
         series = series_counts(books)
         names = {name for name, _count in series}

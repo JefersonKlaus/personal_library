@@ -59,7 +59,8 @@ def test_rename_series_dialog_and_action(app, make_library, tmp_path, fake_cli):
     field.on_change(None)
     asyncio.run(dialog.actions[-1].on_click(None))
     assert [fields for _id, fields in cli.calls] == [{"series": "Clássicos Brasileiros"}] * 2
-    assert sidebar.selected is None  # the fixture does not change the database: the series 'nova' does not exist
+    # the fixture does not change the database: the series 'nova' does not exist
+    assert sidebar.selected is None
     assert "renomeada para 'Clássicos Brasileiros': 2 de 2" in log_lines(app)[-1]
 
 

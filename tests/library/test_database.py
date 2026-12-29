@@ -120,4 +120,5 @@ def test_folder_uses_forward_slash_paths(tmp_path):
     book = database.LibraryBook(id=1, title="T", path="Autor/Título (1)")
     assert book.folder(tmp_path) == tmp_path / "Autor" / "Título (1)"
     assert book.format_path(tmp_path, "pdf") is None
-    assert database.LibraryBook(id=2, title="S", series="X", series_index=2.5).series_text == "X [2.5]"
+    book = database.LibraryBook(id=2, title="S", series="X", series_index=2.5)
+    assert book.series_text == "X [2.5]"

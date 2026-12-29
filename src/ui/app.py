@@ -244,7 +244,8 @@ class PersonalLibraryApp:
 
     def show_progress(self, done: int, total: int, message: str, label: str) -> None:
         self.progress.value = done / total if total else None
-        self.status_text.value, self.status_text.color = f"{label}: {done}/{total} — {message}", None
+        self.status_text.value = f"{label}: {done}/{total} — {message}"
+        self.status_text.color = None
         self.page.update()
 
     async def run_job(self, func: Callable[..., Any], *args: Any, label: str,

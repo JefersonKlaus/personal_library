@@ -1,4 +1,5 @@
-"""Where the libraries are: validating a folder, finding the known ones and where to create a new one."""
+"""Where the libraries are: validating a folder, finding the known ones and where to
+create a new one."""
 from __future__ import annotations
 
 import json

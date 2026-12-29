@@ -60,7 +60,8 @@ def ensure_free_space(folder: Path, needed: int) -> None:
     free = shutil.disk_usage(folder).free
     if needed * 1.02 > free:
         raise FileOperationError(
-            f"Espaço insuficiente: precisa de {needed / 1e6:.0f} MB e há {free / 1e6:.0f} MB livres.")
+            f"Espaço insuficiente: precisa de {needed / 1e6:.0f} MB e há "
+            f"{free / 1e6:.0f} MB livres.")
 
 
 def make_dirs(path: Path) -> list[str]:
