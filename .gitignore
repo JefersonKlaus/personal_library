@@ -218,3 +218,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Claude Code: personal settings (the shared ones, in .claude/, are committed)
+.claude/settings.local.json
+CLAUDE.local.md
