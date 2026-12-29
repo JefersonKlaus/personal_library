@@ -1,0 +1,31 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux runs the calibredb tests, which Windows skips; Windows is where the app is used.
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      # epubcheck (the runners have Java) enables the two tests that validate the EPUBs.
+      - run: python -m pip install -r requirements-dev.txt epubcheck
+      - run: python -m ruff check .
+      - run: python -m pytest -rs
