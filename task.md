@@ -39,34 +39,3 @@ RESULT: The app opened and I used it
 
 ACTION: pytest
 RESULT:  437 passed, 2 skipped
-
-
-
-UPDATED:
-pdf2calibre\metadata.py
-pdf2calibre\models.py
-pdf2calibre\naming.py
-pdf2calibre\opf.py
-pdf2calibre\organizer.py
-pdf2calibre\planner.py
-pdf2calibre\settings.py
-pdf2calibre\ui.py
-pdf2calibre\calibre.py
-main.py
-
-CREATED:
-pdf2calibre\exporter.py
-pdf2calibre\gallery_ui.py
-pdf2calibre\library_import.py
-pdf2calibre\library.py
-
-TESTS:
-tests\conftest.py
-tests\test_exporter_import.py (CREATED)
-tests\test_library.py (CREATED)
-tests\test_metadata.py
-tests\test_naming.py
-tests\test_opf_calibre_settings.py
-tests\test_organizer.py
-tests\test_planner.py
-tests\test_ui_wiring.py
