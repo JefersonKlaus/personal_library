@@ -35,6 +35,26 @@ def test_reads_books_with_all_their_metadata(make_library, tmp_path):
     assert books["Física Básica"].authors_text == "Ana Lima & Rui Dias"
 
 
+def test_available_files_lists_only_what_is_on_disk_pdf_first(make_library, tmp_path):
+    root = make_library(tmp_path / "Biblioteca")
+    dom = _by_title(database.load_library(root))["Dom Casmurro"]
+    assert dom.available_files(root) == [("PDF", dom.main_file(root))]
+    # the library lists a second format (e.g. after Converter para EPUB), but the file is
+    # not there yet: not offered
+    dom.formats["MOBI"] = dom.formats["EPUB"] = dom.formats["PDF"]
+    assert dom.available_files(root) == [("PDF", dom.main_file(root))]
+    # once the files exist, they are offered too, PDF always first
+    pdf = dom.main_file(root)
+    epub, mobi = pdf.with_suffix(".epub"), pdf.with_suffix(".mobi")
+    epub.write_bytes(b"epub")
+    mobi.write_bytes(b"mobi")
+    assert dom.available_files(root) == [("PDF", dom.main_file(root)), ("EPUB", epub),
+                                         ("MOBI", mobi)]
+    dom.format_path(root, "PDF").unlink()
+    assert dom.available_files(root) == [("EPUB", epub), ("MOBI", mobi)]
+    assert dom.main_file(root) == epub  # PDF gone: the next one in order
+
+
 def test_undefined_pubdate_and_missing_cover(make_library, tmp_path):
     root = make_library(tmp_path / "lib")
     hobbit = _by_title(database.load_library(root))["The Hobbit"]

@@ -1,4 +1,4 @@
-"""Command line tools of the library: add, change, remove, create and convert.
+"""Command line tool of the library: add (books and formats), change, remove and create.
 
 Only the library program itself may change it (it owns the database); the app never
 writes inside the library folder. While another program is using a library, the tool
@@ -10,20 +10,16 @@ import os
 import re
 import shutil
 import subprocess
-import threading
-import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..core.models import BookEntry
 from .location import is_library
-from .manager import CLI_NAME, CONVERT_NAME, INSTALL_DIRS, LANGUAGE_ENV
+from .manager import CLI_NAME, INSTALL_DIRS, LANGUAGE_ENV
 
 _ADDED_IDS = re.compile(r"Added book ids?:\s*([\d,\s]+)", re.I)
 LIBRARY_IN_USE = ("A biblioteca está sendo usada por outro programa (por exemplo, um "
                   "gerenciador ou leitor de e-books). Feche esse programa e tente de novo.")
-CONVERT_TIMEOUT = 1800  # seconds for one book: a big PDF can take many minutes
-CANCELLED = "cancelado"
 
 
 @dataclass
@@ -48,48 +44,6 @@ def find_cli(custom: str | None = None) -> Path | None:
     for folder in INSTALL_DIRS:
         candidates += [Path(folder) / f"{CLI_NAME}.exe", Path(folder) / CLI_NAME]
     return next((item for item in candidates if item.is_file()), None)
-
-
-def find_converter(cli_executable: Path | None = None) -> Path | None:
-    """The converter: next to the library tool (same installation), on PATH or in the
-    common installation folders."""
-    candidates: list[Path] = []
-    if cli_executable is not None:
-        folder = Path(cli_executable).parent
-        candidates += [folder / f"{CONVERT_NAME}.exe", folder / CONVERT_NAME]
-    on_path = shutil.which(CONVERT_NAME)
-    if on_path:
-        candidates.append(Path(on_path))
-    for folder in INSTALL_DIRS:
-        candidates += [Path(folder) / f"{CONVERT_NAME}.exe", Path(folder) / CONVERT_NAME]
-    return next((item for item in candidates if item.is_file()), None)
-
-
-def convert_command(converter: Path, source: Path, target: Path, opf: Path | None = None,
-                    cover: Path | None = None) -> list[str]:
-    """`ebook-convert book.pdf book.epub`, with the metadata (OPF) and cover of the library
-    instead of what is inside the PDF."""
-    command = [str(converter), str(source), str(target)]
-    if opf is not None:
-        command.append(f"--read-metadata-from-opf={opf}")
-    if cover is not None:
-        command.append(f"--cover={cover}")
-    return command
-
-
-def _convert_error(output: str) -> str:
-    """The converter prints a long log (with lines like "Running transforms", so the
-    "library in use" check does not apply); the last line says what went wrong."""
-    lines = [line.strip() for line in output.splitlines() if line.strip()]
-    if not lines:
-        return "erro desconhecido na conversão"
-    last = lines[-1]
-    lowered = output.lower()
-    if "drm" in lowered:
-        return "o PDF é protegido (DRM) e não pode ser convertido"
-    if "password" in lowered or "encrypted" in lowered:
-        return "o PDF é protegido por senha"
-    return last if len(last) <= 300 else last[:297] + "…"
 
 
 def add_command(executable: Path, library: Path, book_file: Path, entry: BookEntry,
@@ -140,41 +94,15 @@ class LibraryCli:
         executable = find_cli(custom)
         return cls(executable) if executable else None
 
-    @staticmethod
-    def _options() -> dict:
+    def _run(self, args: list[str]) -> subprocess.CompletedProcess[str]:
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
         # The tool translates the messages to the language of the program ("IDs de livro
         # adicionados: 12"); in English, reading "Added book ids" is reliable. Output
         # decoded with "replace": an accented title must not bring the import down.
         env = {**os.environ, LANGUAGE_ENV: "en", "PYTHONIOENCODING": "utf-8"}
-        return dict(text=True, encoding="utf-8", errors="replace", creationflags=flags,
-                    env=env)
-
-    def _run(self, args: list[str]) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(args, capture_output=True, timeout=self.timeout, check=False,
-                              **self._options())
-
-    @classmethod
-    def _run_cancellable(cls, args: list[str], timeout: float,
-                         cancel: threading.Event | None) -> subprocess.CompletedProcess[str] | None:
-        """Like _run, for long commands: stops the process when `cancel` is set (returns
-        None) or when `timeout` runs out (raises subprocess.TimeoutExpired)."""
-        process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   stdin=subprocess.DEVNULL, **cls._options())
-        started = time.monotonic()
-        while True:
-            try:
-                output, _ = process.communicate(timeout=0.3)
-                return subprocess.CompletedProcess(args, process.returncode, output, "")
-            except subprocess.TimeoutExpired:
-                if cancel is not None and cancel.is_set():
-                    process.kill()
-                    process.communicate()
-                    return None
-                if time.monotonic() - started > timeout:
-                    process.kill()
-                    process.communicate()
-                    raise
+        return subprocess.run(args, capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=self.timeout, check=False,
+                               creationflags=flags, env=env)
 
     def add_book(self, library: Path, book_file: Path, entry: BookEntry, tags: list[str],
                  cover: Path | None = None, allow_duplicate: bool = False) -> AddResult:
@@ -222,31 +150,6 @@ class LibraryCli:
             return False, f"não foi possível executar: {exc}"
         return (True, "") if done.returncode == 0 else (
             False, _error_message(f"{done.stdout}\n{done.stderr}"))
-
-    def converter(self) -> Path | None:
-        """The converter of the same installation (None if it is not there)."""
-        return find_converter(self.executable)
-
-    def convert(self, source: Path, target: Path, opf: Path | None = None,
-                cover: Path | None = None, cancel: threading.Event | None = None,
-                timeout: float = CONVERT_TIMEOUT) -> tuple[bool, str]:
-        """Converts `source` (PDF) into `target` (EPUB). Returns (ok, error); a conversion
-        stopped by `cancel` returns (False, CANCELLED)."""
-        converter = self.converter()
-        if converter is None:
-            return False, f"conversor ({CONVERT_NAME}) não encontrado"
-        try:
-            done = self._run_cancellable(convert_command(converter, source, target, opf, cover),
-                                         timeout, cancel)
-        except subprocess.TimeoutExpired:
-            return False, f"a conversão passou de {int(timeout // 60)} minutos e foi interrompida"
-        except OSError as exc:
-            return False, f"não foi possível executar: {exc}"
-        if done is None:
-            return False, CANCELLED
-        if done.returncode != 0 or not Path(target).is_file():
-            return False, _convert_error(done.stdout or "")
-        return True, ""
 
     def add_format(self, library: Path, book_id: int, book_file: Path) -> tuple[bool, str]:
         """Adds a file as one more format of the book (an existing one of the same format

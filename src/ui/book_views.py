@@ -149,9 +149,13 @@ def details_rows(book: LibraryBook) -> list[tuple[str, str]]:
     return [(label, value) for label, value in rows if value]
 
 
+FORMAT_ICONS = {"PDF": ft.Icons.PICTURE_AS_PDF, "EPUB": ft.Icons.MENU_BOOK}
+
+
 class BookDetailsDialog:
-    """Details window: big cover, all the data, 'Abrir livro' (reads the PDF in the app)
-    and the small button next to the title to rename the book."""
+    """Details window: big cover, all the data, 'Abrir livro' (one button per format,
+    when the book has more than one, e.g. PDF and EPUB after Converter para EPUB) and the
+    small button next to the title to rename the book."""
 
     def __init__(self, book: LibraryBook, cover: bytes | None, library: Path,
                  on_open: Callable[[LibraryBook, Path | None], Awaitable[None]],
@@ -172,7 +176,7 @@ class BookDetailsDialog:
                                          on_click=self.start_edit)
         self.title_row = ft.Row(controls=[self.title_text, self.edit_button],
                                 vertical_alignment=ft.CrossAxisAlignment.CENTER)
-        self.main_file = main_file = book.main_file(library)
+        self.files = book.available_files(library)
         self.dialog = ft.AlertDialog(
             title=self.title_row,
             content=ft.Container(width=660, height=340, content=ft.Row(controls=[
@@ -180,11 +184,26 @@ class BookDetailsDialog:
                 ft.Column(controls=self._info(), scroll=ft.ScrollMode.AUTO, expand=True,
                           spacing=6),
             ], vertical_alignment=ft.CrossAxisAlignment.START, spacing=18)),
-            actions=[
-                ft.FilledButton("Abrir livro", icon=ft.Icons.MENU_BOOK,
-                                on_click=self.open_book, disabled=main_file is None),
-                ft.TextButton("Fechar", on_click=on_close),
-            ])
+            actions=[*self._open_buttons(), ft.TextButton("Fechar", on_click=on_close)])
+
+    def _open_buttons(self) -> list[ft.Control]:
+        """One button per format the book has; with a single one (the usual case) it
+        reads simply 'Abrir livro', with no format named."""
+        if len(self.files) <= 1:
+            path = self.files[0][1] if self.files else None
+            return [ft.FilledButton("Abrir livro", icon=ft.Icons.MENU_BOOK,
+                                    on_click=self._handler(path), disabled=path is None)]
+        buttons: list[ft.Control] = []
+        for index, (fmt, path) in enumerate(self.files):
+            style = ft.FilledButton if index == 0 else ft.OutlinedButton
+            buttons.append(style(f"Abrir {fmt}", icon=FORMAT_ICONS.get(fmt, ft.Icons.DESCRIPTION),
+                                 on_click=self._handler(path)))
+        return buttons
+
+    def _handler(self, path: Path | None) -> Callable[[Any], Awaitable[None]]:
+        async def handler(_event: Any) -> None:
+            await self.on_open(self.book, path)
+        return handler
 
     def _info(self) -> list[ft.Control]:
         info: list[ft.Control] = [
@@ -196,10 +215,6 @@ class BookDetailsDialog:
         if comments:
             info += [ft.Divider(), ft.Text(comments, size=12, selectable=True)]
         return info
-
-    async def open_book(self, _event: Any) -> None:
-        """PDFs open in the app's reader (the gallery decides)."""
-        await self.on_open(self.book, self.main_file)
 
     def start_edit(self, _event: Any) -> None:
         self.title_field.value = self.title_text.value

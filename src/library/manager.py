@@ -7,9 +7,8 @@ values are a contract with the external program and cannot be changed.
 
 PRODUCT = "Calibre"  # name shown to the user ("Calibre não encontrado: instale-o...")
 
-# Command line tools
+# Command line tool
 CLI_NAME = "calibredb"
-CONVERT_NAME = "ebook-convert"  # the converter (PDF -> EPUB), installed next to CLI_NAME
 LANGUAGE_ENV = "CALIBRE_OVERRIDE_LANG"  # forces the output in English (see cli.py)
 INSTALL_DIRS = (
     r"C:\Program Files\Calibre2",

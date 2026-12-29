@@ -33,6 +33,71 @@ def make_pdf(path: Path, title: str | None = None, author: str | None = None,
     return path
 
 
+BOOK_SENTENCE = ("O menino caminhava pela estrada de terra, observando as árvores que "
+                 "balançavam com o vento da tarde, enquanto pensava no verão. ")
+
+
+def make_book_pdf(path: Path, chapters: int = 3, paragraphs: int = 4, picture: bool = False,
+                  scanned_page: bool = False, blank_page: bool = False) -> Path:
+    """A book as real PDFs are made: title page, chapters (big bold heading), justified
+    paragraphs with first-line indent that cross pages, a bold subheading, the title of
+    the book on top of every page and the page number at the bottom. Each paragraph ends
+    with "Fim do parágrafo <chapter>.<n>." (to check where paragraphs end)."""
+    from PIL import Image, ImageDraw
+    from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
+    from reportlab.lib.pagesizes import A5
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Image as PdfImage
+    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = ParagraphStyle("body", fontName="Times-Roman", fontSize=11, leading=14,
+                          alignment=TA_JUSTIFY, firstLineIndent=14)
+    heading = ParagraphStyle("h", fontName="Helvetica-Bold", fontSize=20, leading=24,
+                             spaceAfter=18, alignment=TA_CENTER)
+    sub = ParagraphStyle("sub", fontName="Times-Bold", fontSize=11, leading=14,
+                         spaceBefore=10, spaceAfter=4)
+    title = ParagraphStyle("title", fontName="Helvetica-Bold", fontSize=28, leading=34,
+                           alignment=TA_CENTER)
+
+    def page_marks(canvas, doc):
+        if doc.page > 1:
+            canvas.saveState()
+            canvas.setFont("Helvetica", 8)
+            canvas.drawCentredString(A5[0] / 2, A5[1] - 12 * mm, "Histórias do Interior")
+            canvas.drawCentredString(A5[0] / 2, 10 * mm, str(doc.page))
+            canvas.restoreState()
+
+    story = [Spacer(1, 60 * mm), Paragraph("Histórias do Interior", title), PageBreak()]
+    for chapter in range(1, chapters + 1):
+        story.append(Paragraph(f"Capítulo {chapter}", heading))
+        for number in range(paragraphs):
+            story.append(Paragraph(BOOK_SENTENCE * (3 + number % 3)
+                                   + f"Fim do parágrafo {chapter}.{number}.", body))
+        story.append(Paragraph("Uma lembrança", sub))
+        story.append(Paragraph(BOOK_SENTENCE + "Fim da lembrança.", body))
+        if picture and chapter == 1:
+            figure = path.with_suffix(".figure.png")
+            Image.new("RGB", (600, 400), "steelblue").save(figure)
+            story.append(PdfImage(str(figure), width=90 * mm, height=60 * mm))
+        story.append(PageBreak())
+    if blank_page:
+        story += [Spacer(1, 1), PageBreak()]
+    if scanned_page:
+        scan = path.with_suffix(".scan.png")
+        image = Image.new("RGB", (800, 1130), "white")
+        draw = ImageDraw.Draw(image)
+        for y in range(100, 1000, 30):
+            draw.line((80, y, 720, y), fill="black", width=4)
+        image.save(scan)
+        story.append(PdfImage(str(scan), width=110 * mm, height=155 * mm))
+    doc = SimpleDocTemplate(str(path), pagesize=A5, leftMargin=15 * mm, rightMargin=15 * mm,
+                            topMargin=20 * mm, bottomMargin=18 * mm)
+    doc.build(story, onFirstPage=page_marks, onLaterPages=page_marks)
+    return path
+
+
 # ---------------------------------------------------------------- library
 
 # Subset of the real schema of the library database, with the same table names.
@@ -152,29 +217,20 @@ class RecordingCli:
 
 
 class ConvertingCli:
-    """The library tool with its converter: records what it converted and added."""
+    """The library tool when converting: records the EPUBs added to each book (the
+    conversion itself is done by the app)."""
 
-    def __init__(self, fail_titles=(), error="ValueError: No text found", has_converter=True):
-        self.fail_titles, self.error = set(fail_titles), error
-        self.has_converter = has_converter
-        self.converted, self.added = [], []
-
-    def converter(self):
-        return Path("ebook-convert") if self.has_converter else None
-
-    def convert(self, source, target, opf, cover, cancel=None):
-        metadata = Path(opf).read_text(encoding="utf-8")
-        title = next(book[0] for book in SAMPLE_BOOKS if f">{book[0]}<" in metadata)
-        self.converted.append((Path(source).name, title, cover is not None))
-        if title in self.fail_titles:
-            return False, self.error
-        Path(target).write_text("epub")
-        return True, ""
+    def __init__(self, error=""):
+        self.error = error  # when set, the library refuses the EPUB
+        self.added = []  # (book id, names of the files inside the EPUB)
 
     def add_format(self, library, book_id, book_file):
-        assert Path(book_file).read_text() == "epub"  # added while the file still exists
-        self.added.append(book_id)
-        return True, ""
+        import zipfile
+
+        with zipfile.ZipFile(book_file) as epub:  # a real EPUB, still there when added
+            assert epub.namelist()[0] == "mimetype"
+            self.added.append((book_id, epub.namelist()))
+        return (False, self.error) if self.error else (True, "")
 
 
 # ---------------------------------------------------------------- interface (fake Flet)

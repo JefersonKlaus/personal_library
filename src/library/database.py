@@ -80,14 +80,18 @@ class LibraryBook:
             return None
         return self.folder(library) / f"{name}.{fmt.lower()}"
 
-    def main_file(self, library: Path) -> Path | None:
-        """The file to open: the PDF if there is one, otherwise the first format present."""
+    def available_files(self, library: Path) -> list[tuple[str, Path]]:
+        """The formats actually on disk, (format, file), PDF first (then alphabetically):
+        what "Abrir livro" offers to read."""
         order = sorted(self.formats, key=lambda fmt: (fmt != "PDF", fmt))
-        for fmt in order:
-            path = self.format_path(library, fmt)
-            if path is not None and path.is_file():
-                return path
-        return None
+        files = ((fmt, self.format_path(library, fmt)) for fmt in order)
+        return [(fmt, path) for fmt, path in files if path is not None and path.is_file()]
+
+    def main_file(self, library: Path) -> Path | None:
+        """The file to open with no format chosen: the PDF if there is one, otherwise the
+        first format present."""
+        files = self.available_files(library)
+        return files[0][1] if files else None
 
 
 # ---------------------------------------------------------------- reading

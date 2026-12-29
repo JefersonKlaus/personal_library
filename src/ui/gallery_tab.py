@@ -10,7 +10,7 @@ import flet as ft
 from ..core.paths import THUMBS_DIR
 from ..core.settings import Settings
 from ..library.database import LibraryBook
-from ..library.converter import convert_books
+from ..converting.converter import convert_books
 from ..library.metadata_editor import apply_changes
 from ..library.renamer import rename_book, rename_series
 from ..library.search import NO_SERIES, SORTS, in_series, search, sort_books

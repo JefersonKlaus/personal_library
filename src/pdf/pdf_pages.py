@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import io
-import threading
 from collections import OrderedDict
 from pathlib import Path
+
+from .pdfium_lock import PDFIUM_LOCK
 
 # PDFium error codes (pypdfium2.raw.FPDF_ERR_*).
 _ERR_PASSWORD = 4
@@ -17,8 +18,9 @@ class PdfOpenError(Exception):
 class PdfPages:
     """An open PDF that renders one page at a time, as JPEG bytes.
 
-    PDFium is not thread-safe, so every call goes through one lock: the reader renders in
-    a background thread (the window does not freeze) and never two pages at once. The
+    PDFium is not thread-safe, so every call goes through the app's PDFium lock: the
+    reader renders in a background thread (the window does not freeze), never two pages
+    at once, and never while the conversion to EPUB reads a page. The
     last pages rendered stay in memory, so going back and forth is instant."""
 
     def __init__(self, path: Path | str, size: int = 1800, cache_size: int = 8) -> None:
@@ -30,12 +32,13 @@ class PdfPages:
                                "(pip install -r requirements.txt).") from None
         self.path = Path(path)
         self.size = size  # longest side of the rendered page, in pixels
-        self._lock = threading.Lock()
+        self._lock = PDFIUM_LOCK
         self._cache: OrderedDict[int, bytes] = OrderedDict()
         self._cache_size = cache_size
         self._closed = False
         try:
-            self._document = pdfium.PdfDocument(str(self.path))
+            with PDFIUM_LOCK:
+                self._document = pdfium.PdfDocument(str(self.path))
         except pdfium.PdfiumError as exc:
             if getattr(exc, "err_code", None) == _ERR_PASSWORD:
                 raise PdfOpenError("o PDF é protegido por senha.") from None

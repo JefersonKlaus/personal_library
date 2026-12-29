@@ -8,6 +8,8 @@ Desktop app (Python + Flet) to look after your PDF library in Calibre:
    Calibre library.
 2. **Gallery**: the Calibre library as a grid of covers, with search and details.
 3. **Export**: copies books of the library to another folder, in the Calibre layout.
+4. **Settings**: the library, the Groq AI key and where Calibre is. The first time, the app
+   opens here to be set up; after that it always opens in the gallery.
 
 > The app window is in Portuguese. This README names the buttons exactly as they appear on
 > screen (**Importar**, **Analisar**, **Exportar**...), with the explanation in English.
@@ -33,15 +35,77 @@ ways:
 | `flet run --web`   | opens it in the browser                                             |
 | `python main.py`   | also opens the app, without the `flet` command                      |
 
-`requirements.txt` installs Flet with `cli` (the `flet` command) and `desktop` (the window);
-without them Flet would try to install them on the first run. The project configuration
+`requirements.txt` installs Flet with `cli` (the `flet` command), `desktop` (the window) and
+`web` (the app in the browser, served locally); without them Flet would try to install them
+on the first run. The project configuration
 (name, version, dependencies and `[tool.flet]`) is in `pyproject.toml`, and `flet run`
 creates a local `.flet/` working folder, which git already ignores.
 
 You need [Calibre](https://calibre-ebook.com) installed (the app uses its `calibredb` to
 import). Settings, log and gallery thumbnails live in `~/.personal_library`.
 
+### First run: the window program (Linux above all)
+
+The pip package of Flet does not bring the program of the desktop window: on the **first**
+run Flet downloads it from GitHub (once; it is kept in `~/.flet/client`). On Linux the file
+is `flet-linux-<distro>-light-<arch>.tar.gz` (for example
+`flet-linux-ubuntu24.04-light-amd64.tar.gz`). If that download fails, the app stops with
+"Não foi possível preparar a janela do app", the address of the file and the likely cause,
+instead of a long `urllib` traceback. Then:
+
+- **no access to github.com** (no internet, DNS, firewall): download that file somewhere
+  else (browser, another computer), put it in the **project folder** or in **`~/Downloads`**
+  and run `flet run` again. The app unpacks it from there; it is only needed the first time.
+- **proxy**: `export HTTPS_PROXY=http://server:port` and run again.
+- **certificates** (a proxy or antivirus that inspects HTTPS): the app already tries again
+  with the certificates pip uses; if it still fails, point `SSL_CERT_FILE` to the
+  certificate of your network.
+- **or use the browser**: `flet run --web` needs no download (everything comes from the
+  `flet-web` package).
+
+To see the exact file name for your machine:
+`python -c "import flet_desktop; print(flet_desktop.get_artifact_filename())"`. If, after
+that, the window does not open because of a missing system library (`lib….so`), install it
+with the package manager (the Linux window uses GTK 3).
+
 ## How to use
+
+The tabs are **Galeria**, **Importar**, **Exportar** and **Configurações**. The app always
+opens in the Galeria, except the very first time (see below).
+
+### First run and Configurações (settings)
+
+The first time, the app shows only **Configurações**, with a welcome note and no tabs:
+choose the library (required) and, if you want, type the Groq key (optional: it can be done
+later). **Começar** is enabled once a library is chosen and takes you to the Galeria; from
+then on the app opens straight in the Galeria, and Configurações is the last tab. (If you
+already had a library from an older version, the app skips this screen.)
+
+**Biblioteca**: the library used by every tab. The box on top shows the one in use, or a
+warning if none is chosen or the chosen one was deleted/moved. Options:
+
+- **Escolher biblioteca existente…**: the folder holding `metadata.db` (picking the folder
+  above, such as `Documents`, also works if there is a single library inside it);
+- **Criar biblioteca nova…**: choose where; if the folder is not empty, the library is
+  created in a `Calibre Library` subfolder. Calibre itself (`calibredb`) creates it, so
+  Calibre has to be installed, and no program may be using a library at that moment. To open
+  it later in Calibre: **Library > Switch/create library** and choose the folder;
+- **Pasta da biblioteca** + **Usar esta pasta**: type or paste the path (handy when the
+  folder picker is not available). A path that is not a library is refused and the library
+  in use stays;
+- **Usar esta**: libraries your Calibre already knows are listed (the app reads the Calibre
+  configuration: current library and recently used ones, plus the default `Calibre Library`
+  folder in your user folder).
+
+**Groq AI (opcional)**: the API key and the model (see *Using Groq AI* below). It is saved as
+you type. With a key, the Importar tab shows **Usar Groq AI para preencher os dados**;
+without one, that option does not appear.
+
+**Calibre**: only needed when the app does not find Calibre on its own: the installation
+folder or the `calibredb` tool. The line below says whether it was found.
+
+If the library stops working later (moved, deleted, disk unplugged), the Galeria says so and
+offers **Abrir Configurações**. **Recarregar** (next to the search) reads it again.
 
 ### 1. Importar (import)
 
@@ -53,10 +117,12 @@ import). Settings, log and gallery thumbnails live in `~/.personal_library`.
 3. Check title, author, series and volume in the list (edit whatever you need; untick what
    you do not want). Several authors: separate them with `&`.
 4. Optional: tags for every book (e.g. `importado`).
-5. **Importar para a biblioteca**: the books go to the library chosen in the Galeria tab,
+5. **Importar para a biblioteca**: the books go to the destination chosen in step 3 (see
+   *Which library receives the books*),
    with title, authors, year, language, tags and cover (1st page). Books the library already
    has (same title and author) are reported and not duplicated.
 6. **Desfazer última importação** removes those books (they go to the Calibre recycle bin).
+   It undoes the latest import into the destination selected in step 3.
 
 > **If another program is using the library** (for instance Calibre itself, or an e-book
 > reader), **close it before importing**: while it is open, the library tool refuses access
@@ -64,9 +130,10 @@ import). Settings, log and gallery thumbnails live in `~/.personal_library`.
 
 #### Using Groq AI to fill in the data (optional)
 
-For file names with no pattern (`scan_0042.pdf`, `livro final v2.pdf`), tick **Usar Groq AI
-para preencher os dados** and provide the **Groq API key** (create a free one at
-<https://console.groq.com/keys>). On **Analisar**, the app first works out the data as usual
+For file names with no pattern (`scan_0042.pdf`, `livro final v2.pdf`): type the **Groq API
+key** in **Configurações** (create a free one at <https://console.groq.com/keys>), then tick
+**Usar Groq AI para preencher os dados** in the Importar tab (it only appears when there is a
+key). On **Analisar**, the app first works out the data as usual
 and then asks the AI, **one book at a time**, for title, authors, series, volume, year,
 publisher and language. The result shows up in the same review list: edit whatever you need
 and click **Importar para a biblioteca**, just like in a normal import.
@@ -80,9 +147,9 @@ and click **Importar para a biblioteca**, just like in a normal import.
   answer for a book, it keeps the app data and stays in **atenção**.
 - **Key**: it is saved in the settings (`~/.personal_library/settings.json`, in plain text).
   If you would rather not save it, leave the field empty and set the `GROQ_API_KEY`
-  environment variable.
+  environment variable (the option appears in Importar all the same).
 - **Model**: `llama-3.3-70b-versatile` by default. If Groq retires that model, the app says
-  so; change the **Modelo** field to one from the list at
+  so; change the **Modelo** field (Configurações) to one from the list at
   <https://console.groq.com/docs/models>.
 - **Free plan limits**: when Groq asks to wait (error 429), the app waits the given time and
   tries again (up to 4 times). A refused key or no connection stops the queries; the books
@@ -90,21 +157,19 @@ and click **Importar para a biblioteca**, just like in a normal import.
 
 #### Which library receives the books
 
-If no library has been chosen yet (or the chosen one was deleted/moved), step 3 shows a
-warning with the options:
+Step 3 has two options:
 
-- **Usar esta**: libraries your Calibre already knows are listed (the app reads the Calibre
-  configuration: current library and recently used ones, plus the default `Calibre Library`
-  folder in your user folder);
-- **Escolher biblioteca existente…**: the folder holding `metadata.db` (picking the folder
-  above, such as `Documents`, also works if there is a single library inside it);
-- **Criar biblioteca nova…**: choose where; if the folder is not empty, the library is
-  created in a `Calibre Library` subfolder. Calibre itself (`calibredb`) creates it, so
-  Calibre has to be installed, and no program may be using a library at that moment. To open
-  it later in Calibre: **Library > Switch/create library** and choose the folder.
+- **Biblioteca atual**: the library chosen in **Configurações** (the one the Galeria shows),
+  with a **Configurações** button to change it. After the import the Galeria already shows
+  the new books.
+- **Outra biblioteca ou pasta**: pick (**Escolher…**) or paste a folder. If it is a library
+  (or the folder above one), the books go there. If it is not a library yet, the app asks
+  first and then **creates a new library** there (in a `Calibre Library` subfolder when the
+  folder is not empty), using Calibre itself, and imports into it. The current library does
+  not change: to see those books in the Galeria, choose that library in Configurações. The
+  line under the folder tells which of the two will happen.
 
-With a library chosen, **Trocar biblioteca…** shows the same options. The library is the same
-in the three tabs (Importar, Galeria and Exportar); the Galeria tab also has **Criar nova…**.
+The choice and the folder are remembered. Step 3 also warns when Calibre was not found.
 
 #### "Como importar": parameters, delimiters and fixed values
 
@@ -167,9 +232,9 @@ and follows the same rules.
 
 ### 2. Galeria (gallery)
 
-Choose the folder of the Calibre library (the one holding `metadata.db`). The books show up
-as a grid of covers like in Calibre: search by title, author, tag, series or publisher
-(ignoring accents) and order (most recent, title, series and volume, author, publication).
+The books of the library chosen in Configurações show up as a grid of covers like in
+Calibre: search by title, author, tag, series or publisher (ignoring accents) and order
+(most recent, title, series and volume, author, publication).
 
 - **Series sidebar**: "Todos os livros", "Sem série" and each series with its book count.
   Click a series (e.g. *Spider-Geddon*) to see only it, with the volumes in order; the search
@@ -189,14 +254,17 @@ as a grid of covers like in Calibre: search by title, author, tag, series or pub
   - **two clicks**, or **right button > Abrir**, open the details window. There, the small
     pencil next to the title renames the book (✓ saves, ✕ cancels) and **Abrir livro**
     opens the book for reading.
-- **Reading** (**Abrir livro**): a PDF opens in a **reader window of its own**, one page
-  at a time. It is a normal window: maximize, minimize, resize or close it, and keep using
-  the app meanwhile; several books can be open at once, each in its window. Turn pages
-  with the buttons below the page, by typing the page number, or with the keyboard:
-  → ↓ Page Down and space go forward, ← ↑ Page Up go back, Home/End go to the first/last
-  page, Esc closes the window. The button at the top right opens the file in the default
-  program of the system. Other formats (EPUB...) and PDFs the app cannot read (protected
-  by a password, damaged) open in the default program instead.
+- **Reading** (**Abrir livro**): with a single format it just opens; with more than one
+  (e.g. a book with both PDF and EPUB after **Converter para EPUB**) there is one button
+  per format, **Abrir PDF**, **Abrir EPUB**..., so you choose which one to read. A PDF
+  opens in a **reader window of its own**, one page at a time. It is a normal window:
+  maximize, minimize, resize or close it, and keep using the app meanwhile; several books
+  can be open at once, each in its window. Turn pages with the buttons below the page, by
+  typing the page number, or with the keyboard: → ↓ Page Down and space go forward, ← ↑
+  Page Up go back, Home/End go to the first/last page, Esc closes the window. The button
+  at the top right opens the file in the default program of the system. Other formats
+  (EPUB...) and PDFs the app cannot read (protected by a password, damaged) open in the
+  default program instead.
   - In the web version (`flet run --web`) the book opens inside the app window instead,
     in place of the tabs (**←** or Esc goes back to the gallery).
   - Each reader window is a small separate process (Flet has one window per app). If one
@@ -214,7 +282,38 @@ as a grid of covers like in Calibre: search by title, author, tag, series or pub
     identifiers are edited one book at a time;
   - only the books on screen are edited (a selected book hidden by the search or the
     series filter is left alone). Invalid values (a year like `ontem`, a language like
-    `português`) are pointed out in the dialog, and nothing is written until they are fixed.
+    `português`) are shown in a red box at the top of the dialog and the field is marked in
+    red; nothing is written until they are fixed (the mark goes away as you type);
+  - the dialog stays open while saving (**Gravando…**; **Cancelar** stops it). If Calibre
+    refuses the change (for instance, the library is open in Calibre), the reason shows in
+    the same red box and what you typed is kept: close the other program and click
+    **Salvar** again.
+- **Converting PDF to EPUB** (**right button > Converter para EPUB**): like Editar
+  metadados, it works on **one book** (right button on a book that is not selected) or on
+  **the selected books** (right button on one of them). The dialog first says what will
+  happen: how many will be converted, which already have an EPUB (left as they are, unless
+  you tick **Substituir o EPUB…**) and which have no PDF (left out). **Converter** closes
+  it and the conversion runs in the background, one book at a time, with the progress in
+  the status bar (**Cancelar** stops it, even in the middle of a book).
+  - **The app itself converts** (in Python, with the libraries it already uses; no other
+    program): it reads the text of each page with its size and position and rebuilds the
+    book: the size of most of the text is the body, bigger lines are headings (a short bold
+    line alone is a subheading), the title of the book/chapter repeated on top of the pages
+    and the page numbers are dropped, lines are joined into paragraphs (a new one at a
+    bigger gap, an indent, a short last line or a list item; a word hyphenated at the end
+    of a line is joined again, and a paragraph goes on across pages), pictures stay where
+    they were, and the book is split into **chapters at the headings** (with a table of
+    contents; every 10 pages when the PDF has no headings). **Pages without text**
+    (scanned) go in as a picture of the whole page; blank pages are left out.
+  - The EPUB (EPUB 3, readable by older EPUB 2 readers too) gets the **title, authors,
+    series, tags, description, language, ISBN and cover of the library** (not the ones
+    inside the PDF). It is added to the same book as one more format by Calibre's tool
+    (`calibredb`, like every change to the library); the PDF stays, and **Abrir livro**
+    keeps opening the PDF.
+  - Problems (Calibre not found, another job running) show in a red box on top of the
+    dialog. Books that fail (damaged or password-protected PDF, a PDF without any
+    content) are listed at the end in a **Conversão com erros** window, with the reason
+    of each one (also in the **Registro**).
 
 To display them, the gallery only reads the library (database opened read-only) and works
 with Calibre open. Renaming goes through the library tool (`calibredb`), like importing: if
@@ -243,6 +342,11 @@ folder per book", because Calibre does not look into subfolders).
 
 The bottom bar shows the progress, the **Cancelar** button and the latest message;
 **Registro** opens the history (it opens on its own when there is an error).
+
+The **moon** button at the top right switches the app to dark mode (tooltip **Modo
+escuro**); in dark mode it becomes a **sun** that switches back (**Modo claro**). The
+choice is saved in the settings, so the app opens the way you left it, and reader windows
+opened from the gallery follow it too (the PDF page itself keeps its own colours).
 
 ## How the library reads the metadata
 
@@ -281,7 +385,8 @@ it:
 
 ```
 ui/                        the interface
-importing/  exporting/     the logic of the Importar and Exportar tabs
+importing/  exporting/     the logic of the Importar and Exportar tabs, and of
+converting/                converting books (PDF -> EPUB)
 library/                   the e-book library
 parsing/  pdf/             file name and PDF content
 core/                      the base
@@ -315,6 +420,8 @@ src/
     pdf_reader.py          metadata from inside the PDF (and what is junk)
     pdf_cover.py           cover = 1st page
     pdf_pages.py           pages as images, one at a time (for the reader)
+    pdf_layout.py          text lines (size, weight, position) and pictures of each page
+    pdfium_lock.py         the one lock for PDFium (not thread-safe)
 
   importing/               Importar tab (the logic)
     analysis.py            find PDFs, build each book, duplicates
@@ -324,6 +431,11 @@ src/
 
   exporting/               Exportar tab (the logic)
     exporter.py            library -> folder with .opf and cover
+
+  converting/              Converter para EPUB (the logic; done by the app itself)
+    converter.py           PDF -> EPUB, and the books of the library (EPUB added by the tool)
+    layout.py              lines of the pages -> headings, paragraphs, pictures, chapters
+    epub.py                writes the EPUB file (package, chapters, contents, cover)
 
   library/                 the e-book library
     manager.py             THE ONLY place with the names of the external program
@@ -338,8 +450,11 @@ src/
 
   ui/                      Flet interface
     app.py                 window, status bar, jobs and the open library
-    widgets.py             reused pieces (sections, paging, colours)
-    library_picker.py      choose/create/switch the library
+    widgets.py             reused pieces (sections, paging, status colours)
+    theme.py               light and dark mode: themes and the shade of each colour per mode
+    import_destination.py  Importar, step 3: current library, or another one (created if needed)
+    library_picker.py      choose/create/switch the library (the Biblioteca part of Configurações)
+    settings_tab.py        Configurações tab and the first-run screen (library, Groq key, Calibre)
     import_tab.py          Importar tab
     export_tab.py          Exportar tab
     gallery_tab.py         Galeria tab: grid, filters, pages; wires each card to the modules below
@@ -348,6 +463,7 @@ src/
     book_views.py          cover, card and details window of a book
     series_sidebar.py      series sidebar (filter and rename)
     metadata_dialog.py     the "Editar metadados" dialog (one book or several)
+    convert_dialog.py      the "Converter para EPUB" dialog, and the window with its errors
     library_edits.py       runs a change through the library tool and reports it
     book_opener.py         Abrir livro: reader window, reader in the app, or default program
     reader.py              reading a PDF, one page at a time (the reader itself)
@@ -375,6 +491,10 @@ Most interface tests use a fake Flet: they check the wiring logic, **not** the l
 catches control arguments that do not exist in it; it still draws nothing, so open the app
 and test it by hand too.
 
+The EPUBs written by the conversion are also checked with **epubcheck**, the official
+validator of the EPUB standard, when it is installed (`pip install epubcheck`; it needs
+Java). Without it those two tests are skipped; they take a few seconds each.
+
 ## Known limits
 
 - Reading the author from the file name is a heuristic: check the list before importing.
@@ -384,5 +504,9 @@ and test it by hand too.
 - The library tool refuses access while another program is using it (close it to import).
 - Reader windows need Python, so they work when the app runs with `flet run` or
   `python main.py`; a packaged app reads the book inside its own window instead.
-- The gallery shows 60 books per page and only renames books and series (the rest of the
-  editing is left to Calibre).
+- The gallery shows 60 books per page.
+- PDF to EPUB is never perfect: a PDF has pages, not flowing text. Text in two columns,
+  tables, footnotes and text inside pictures come out less tidy (in the order the PDF
+  keeps them), a compound word hyphenated exactly at the end of a line may lose its hyphen
+  (unless the book writes it with the hyphen elsewhere), and scanned pages become pictures,
+  not text (there is no OCR). A book of a few hundred pages takes seconds.

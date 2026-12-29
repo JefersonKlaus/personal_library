@@ -8,9 +8,9 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any, Callable
 
+from ..converting.converter import ConvertError
 from ..library.cli import LibraryCli
-from ..library.converter import ConvertError
-from ..library.manager import CONVERT_NAME, PRODUCT
+from ..library.manager import PRODUCT
 from ..library.metadata_editor import MetadataError
 from ..library.renamer import RenameError
 
@@ -52,12 +52,9 @@ class LibraryEdits:
             return "Aguarde: outra tarefa está em andamento."
         if self.app.library is None:
             return "Nenhuma biblioteca aberta."
-        cli = self.app.cli()
-        if cli is None:
-            return f"{PRODUCT} não encontrado: instale-o para converter livros."
-        if cli.converter() is None:
-            return (f"O conversor do {PRODUCT} ({CONVERT_NAME}) não foi encontrado. Ele vem "
-                    f"junto com o {PRODUCT}: confira a instalação.")
+        if self.app.cli() is None:
+            return ("Não é possível guardar o EPUB na biblioteca agora. Veja a aba "
+                    "Configurações.")
         return None
 
     async def run(self, change: Callable[..., Any], *args: Any, label: str) -> Any | None:

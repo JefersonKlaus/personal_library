@@ -169,7 +169,7 @@ def test_convert_dialog_with_the_real_controls(real_app, make_library, tmp_path,
 
     open_library(real_app, make_library, tmp_path)
     gallery, page = real_app.gallery, real_app.page
-    fake_cli.set(ConvertingCli(fail_titles={gallery.cards[0].book.title}))
+    fake_cli.set(ConvertingCli())  # the placeholder PDF of the sample library fails
     card = gallery.cards[0]
     item = next(i for i in card.control.secondary_items if i.content == "Converter para EPUB")
     item.on_click(None)

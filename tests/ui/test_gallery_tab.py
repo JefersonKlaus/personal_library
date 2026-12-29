@@ -59,6 +59,27 @@ def test_details_dialog_opens_book(app, ui, make_library, tmp_path, monkeypatch)
     assert app.page.dialogs == []
 
 
+def test_details_dialog_offers_a_format_when_the_book_has_several(app, ui, make_library,
+                                                                  tmp_path):
+    """After "Converter para EPUB" a book has PDF and EPUB: the user picks which to open."""
+    root = open_library(app, make_library, tmp_path)
+    dom = next(b for b in app.books if b.title == "Dom Casmurro")
+    pdf = dom.main_file(root)
+    pdf.with_suffix(".epub").write_bytes(b"epub")
+    dom.formats["EPUB"] = pdf.stem
+    opened = []
+
+    async def fake_open(book, path):
+        opened.append((book.title, path))
+
+    app.opener.open = fake_open
+    app.gallery.show_details(dom, None)
+    actions = app.page.dialogs[0].actions
+    assert [button.value for button in actions] == ["Abrir PDF", "Abrir EPUB", "Fechar"]
+    asyncio.run(actions[1].on_click(None))  # Abrir EPUB
+    assert opened == [("Dom Casmurro", pdf.with_suffix(".epub"))]
+
+
 def test_pagination(app, ui, make_library, tmp_path, monkeypatch):
     monkeypatch.setattr(ui.gallery_tab, "GALLERY_PAGE_SIZE", 3)
     open_library(app, make_library, tmp_path)

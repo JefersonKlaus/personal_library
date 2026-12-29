@@ -2,9 +2,9 @@
 
 Like "Editar metadados": one book, or the selected books. It shows what will happen to
 each one (converted, already has an EPUB, has no PDF) before anything runs; problems
-(the converter missing, nothing to convert) show in the red box on top. The conversion
-itself runs in the background, with the progress and Cancelar in the status bar: it can
-take minutes per book.
+(the library tool missing, nothing to convert) show in the red box on top. The conversion
+(done by the app itself, converting/converter.py) runs in the background, with the
+progress and Cancelar in the status bar.
 """
 from __future__ import annotations
 
@@ -13,19 +13,19 @@ from typing import Any, Awaitable, Callable
 
 import flet as ft
 
-from ..library.converter import ConvertPlan, ConvertReport, plan_conversion
+from ..converting.converter import ConvertPlan, ConvertReport, plan_conversion
 from ..library.database import LibraryBook
-from ..library.manager import PRODUCT
 from .widgets import error_banner, error_text
 
 # `on_convert(books, replace)`: starts the conversion (the dialog is already closed).
 ConvertFn = Callable[[list[LibraryBook], bool], Awaitable[None]]
 MAX_NAMES = 5
 MAX_ERRORS = 10  # in the window with the errors (the log has all of them)
-NOTE = (f"A conversão é feita pelo {PRODUCT}, um livro por vez, com os dados e a capa da "
-        "biblioteca. Pode levar alguns minutos por livro: acompanhe na barra de status "
-        "(Cancelar para parar). O PDF continua no livro; o EPUB é adicionado a ele. PDFs "
-        "escaneados (só imagem) não viram texto.")
+NOTE = ("A conversão é feita pelo próprio app, um livro por vez, com os dados e a capa da "
+        "biblioteca: o texto é reorganizado em parágrafos e capítulos, e as imagens vão "
+        "junto. Acompanhe na barra de status (Cancelar para parar). O PDF continua no "
+        "livro; o EPUB é adicionado a ele. Páginas escaneadas (só imagem) entram como "
+        "imagem, sem texto.")
 
 
 def _names(books: list[LibraryBook]) -> str:
