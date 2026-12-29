@@ -451,6 +451,7 @@ src/
 
   ui/                      Flet interface
     app.py                 window, status bar, jobs and the open library
+    desktop_client.py      gets the window program of Flet ready on the first run
     widgets.py             reused pieces (sections, paging, status colours)
     theme.py               light and dark mode: themes and the shade of each colour per mode
     import_destination.py  Importar, step 3: current library, or another one (created if needed)
@@ -473,6 +474,9 @@ src/
 tests/                     pytest, in folders that mirror src/ (tests/ui/test_gallery_tab.py
                            tests src/ui/gallery_tab.py); helpers.py: shared test helpers,
                            conftest.py: fixtures
+evals/                     how well the AI fills in the data (see Tests)
+CLAUDE.md, .claude/        instructions, permissions, hook and skill for Claude Code
+.github/workflows/         tests on Windows and Linux at every push
 ```
 
 ## Tests
@@ -495,6 +499,23 @@ and test it by hand too.
 The EPUBs written by the conversion are also checked with **epubcheck**, the official
 validator of the EPUB standard, when it is installed (`pip install epubcheck`; it needs
 Java). Without it those two tests are skipped; they take a few seconds each.
+
+### Lint
+
+`python -m ruff check .` looks for mistakes (rules in `pyproject.toml`).
+
+### Measuring the AI
+
+The tests use a fake AI: they check the wiring, **not** whether the answers are good. That is
+measured apart, over 24 books with known answers (`evals/ai_metadata_cases.json`):
+
+```bash
+python -m evals.ai_metadata --no-ai     # what the app works out alone (no network)
+python -m evals.ai_metadata             # with the AI (needs GROQ_API_KEY; uses your quota)
+```
+
+Run it before and after changing the prompt or the model, and add there any book the AI gets
+wrong.
 
 ## Known limits
 
