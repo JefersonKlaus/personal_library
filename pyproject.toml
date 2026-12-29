@@ -7,9 +7,10 @@ requires-python = ">=3.10"
 license = { file = "LICENSE" }
 authors = [{ name = "Jeferson Klaus" }]
 dependencies = [
-    # cli = the `flet run` command; desktop = the app window. Without them Flet tries
-    # to install them on the first run (slow, and it fails with no internet).
-    "flet[cli,desktop]>=1.0.5",
+    # cli = the `flet run` command; desktop = the app window; web = the app in the
+    # browser. Without them Flet tries to install them on the first run (slow, and it
+    # fails with no internet).
+    "flet[cli,desktop,web]>=1.0.5",
     "pypdf>=4.0",
     "pypdfium2",  # cover from the 1st page when importing
     "Pillow",     # gallery thumbnails
