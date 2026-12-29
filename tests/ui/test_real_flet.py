@@ -77,7 +77,8 @@ def test_edit_dialog_validation_message(real_app, make_library, tmp_path):
     editor = real_app.page.dialogs[-1].actions[-1].on_click.__self__
     editor.fields["year"].value = "ontem"
     asyncio.run(editor.save(None))
-    assert editor.error.visible and "Ano inválido" in editor.error.value
+    assert editor.error_banner.visible and "Ano inválido" in editor.error.value
+    assert editor.fields["year"].error == editor.error.value  # the field marked in red
 
 
 def test_reader(real_app, make_library, tmp_path):
@@ -123,3 +124,57 @@ def test_reader_window(real_app, tmp_path):
     assert isinstance(control, ft.Column)
     asyncio.run(page.on_keyboard_event(SimpleNamespace(key="Escape")))
     assert page.window.closed
+
+
+def test_dark_mode_with_the_real_controls(real_app, make_library, tmp_path):
+    """The moon button with the real Flet: theme roles and shades exist in it."""
+    open_library(real_app, make_library, tmp_path)
+    page, moon = real_app.page, real_app.btn_theme
+    assert isinstance(moon, ft.IconButton) and moon.icon == ft.Icons.DARK_MODE
+    themed = FakePage()
+    importlib.import_module("src.ui.theme").setup(themed, dark=True)
+    assert isinstance(themed.dark_theme, ft.Theme) and themed.theme_mode == ft.ThemeMode.DARK
+    moon.on_click(None)
+    assert page.theme_mode == ft.ThemeMode.DARK and moon.icon == ft.Icons.LIGHT_MODE
+    assert real_app.gallery.library_status.color == ft.Colors.GREEN_300
+    # a library is open: the panel of Configurações in the normal (not warning) style
+    assert real_app.library_picker.panel.bgcolor == ft.Colors.PRIMARY_CONTAINER
+    moon.on_click(None)
+    assert page.theme_mode == ft.ThemeMode.LIGHT
+
+
+def test_first_run_and_settings_with_the_real_controls(real_app, make_library, tmp_path):
+    settings_tab = real_app.settings_tab
+    assert real_app.setup_mode and not real_app.tab_bar.visible
+    assert isinstance(settings_tab.btn_start, ft.FilledButton) and settings_tab.btn_start.disabled
+    settings_tab.ai_key_field.value = "gsk_teste"
+    settings_tab.on_ai_change(None)
+    assert real_app.import_tab.cb_ai.visible
+    open_library(real_app, make_library, tmp_path)
+    asyncio.run(settings_tab.on_start(None))
+    assert real_app.tab_bar.visible and real_app.tabs.selected_index == 0
+
+
+def test_import_destination_with_the_real_controls(real_app, make_library, tmp_path):
+    destination = real_app.import_tab.destination
+    assert isinstance(destination.group, ft.RadioGroup) and destination.use_current
+    destination.group.value = "other"
+    destination.folder_field.value = str(tmp_path / "nova")
+    destination.on_changed(None)
+    assert destination.other_box.visible and "biblioteca nova" in destination.folder_status.value
+
+
+def test_convert_dialog_with_the_real_controls(real_app, make_library, tmp_path, fake_cli):
+    from helpers import ConvertingCli
+
+    open_library(real_app, make_library, tmp_path)
+    gallery, page = real_app.gallery, real_app.page
+    fake_cli.set(ConvertingCli(fail_titles={gallery.cards[0].book.title}))
+    card = gallery.cards[0]
+    item = next(i for i in card.control.secondary_items if i.content == "Converter para EPUB")
+    item.on_click(None)
+    dialog = page.dialogs[-1]
+    assert isinstance(dialog, ft.AlertDialog) and isinstance(dialog.actions[-1], ft.FilledButton)
+    asyncio.run(dialog.actions[-1].on_click(None))  # converts; the book fails
+    assert isinstance(page.dialogs[-1], ft.AlertDialog)
+    assert page.dialogs[-1].title.value == "Conversão com erros"

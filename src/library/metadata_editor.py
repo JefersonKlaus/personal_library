@@ -35,7 +35,12 @@ _YEAR = re.compile(r"^\d{1,4}$")
 
 
 class MetadataError(ValueError):
-    """Invalid value (message ready to be shown)."""
+    """Invalid value (message ready to be shown). `field`: the field of the dialog it is
+    about, when there is one (the dialog marks it)."""
+
+    def __init__(self, message: str, field: str | None = None) -> None:
+        super().__init__(message)
+        self.field = field
 
 
 # ---------------------------------------------------------------- text -> library fields
@@ -158,8 +163,13 @@ def common_text(books: list[LibraryBook], key: str) -> str | None:
 
 
 def library_fields(key: str, text: str) -> Fields:
-    """The `--field` values for one field of the dialog. Raises MetadataError."""
-    return FIELDS[key].write(text or "")
+    """The `--field` values for one field of the dialog. Raises MetadataError (with the
+    field)."""
+    try:
+        return FIELDS[key].write(text or "")
+    except MetadataError as exc:
+        exc.field = exc.field or key
+        raise
 
 
 def validate(values: dict[str, str], book_count: int) -> None:
@@ -167,9 +177,10 @@ def validate(values: dict[str, str], book_count: int) -> None:
     if not values:
         raise MetadataError("Marque pelo menos um campo para gravar.")
     if book_count > 1:
-        single = [name for key, name in SINGLE_BOOK_ONLY.items() if key in values]
+        single = [key for key in SINGLE_BOOK_ONLY if key in values]
         if single:
-            raise MetadataError(f"{' e '.join(single)}: só dá para editar um livro por vez.")
+            names = " e ".join(SINGLE_BOOK_ONLY[key] for key in single)
+            raise MetadataError(f"{names}: só dá para editar um livro por vez.", single[0])
     for key, text in values.items():
         library_fields(key, text)
 
@@ -203,7 +214,8 @@ class EditReport:
     unchanged: int = 0  # already had those values
     failed: int = 0
     cancelled: bool = False
-    errors: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)  # "title: error", one per book
+    reasons: list[str] = field(default_factory=list)  # the different errors (no repeats)
 
     def summary(self) -> str:
         text = f"Metadados gravados em {self.done} de {self.total} livro(s)"
@@ -235,6 +247,8 @@ def apply_changes(cli: LibraryCli, library: Path, books: list[LibraryBook],
             else:
                 report.failed += 1
                 report.errors.append(f"{book.title}: {error}")
+                if error not in report.reasons:
+                    report.reasons.append(error)
         if progress:
             progress(index, report.total, book.title)
     return report

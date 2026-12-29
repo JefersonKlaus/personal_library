@@ -9,6 +9,7 @@ from ..core.text import fold
 from ..library.database import LibraryBook
 from ..library.renamer import titles_like_series
 from ..library.search import NO_SERIES, series_counts
+from .theme import WARNING, tone
 
 SelectFn = Callable[[str | None], Awaitable[None]]  # None = every book
 RenameFn = Callable[[str, str, bool], Awaitable[None]]  # (old, new, rename titles)
@@ -25,7 +26,7 @@ class SeriesSidebar:
         self.books: list[LibraryBook] = []
         self.list_view = ft.ListView(controls=[], spacing=2, expand=True)
         self.container = ft.Container(
-            width=250, padding=8, bgcolor=ft.Colors.BLUE_GREY_50, border_radius=8,
+            width=250, padding=8, bgcolor=ft.Colors.SURFACE_CONTAINER_HIGH, border_radius=8,
             content=ft.Column(controls=[ft.Text("Séries", weight=ft.FontWeight.BOLD),
                                         self.list_view], spacing=6, expand=True))
 
@@ -52,11 +53,11 @@ class SeriesSidebar:
         selected = value == self.selected
         controls: list[ft.Control] = []
         if icon:
-            controls.append(ft.Icon(icon, size=16, color=ft.Colors.INDIGO_700))
+            controls.append(ft.Icon(icon, size=16, color=ft.Colors.PRIMARY))
         controls += [
             ft.Text(label, size=13, expand=True, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS,
                     weight=ft.FontWeight.BOLD if selected else None),
-            ft.Text(str(count), size=11, color=ft.Colors.GREY_700),
+            ft.Text(str(count), size=11, color=ft.Colors.ON_SURFACE_VARIANT),
         ]
         if value:  # only real series can be renamed
             controls.append(ft.IconButton(
@@ -66,7 +67,7 @@ class SeriesSidebar:
             content=ft.Row(controls=controls, spacing=6,
                            vertical_alignment=ft.CrossAxisAlignment.CENTER),
             padding=ft.Padding(left=8, right=2, top=2, bottom=2), border_radius=6, ink=True,
-            bgcolor=ft.Colors.INDIGO_100 if selected else None,
+            bgcolor=ft.Colors.PRIMARY_CONTAINER if selected else None,
             on_click=self._select_handler(value))
 
     def _select_handler(self, value: str | None) -> Callable[[Any], Any]:
@@ -88,7 +89,7 @@ class SeriesSidebar:
         same_title = titles_like_series(self.books, series)
         others = {fold(name): name for name, _c in series_counts(self.books) if name != series}
         field = ft.TextField(label="Novo nome da série", value=series, dense=True, autofocus=True)
-        warning = ft.Text(size=12, color=ft.Colors.ORANGE_800, visible=False)
+        warning = ft.Text(size=12, color=tone(WARNING, self.page), visible=False)
         titles = ft.Checkbox(
             label=f"Também renomear os títulos iguais a '{series}' ({same_title} livro(s))",
             value=True, visible=same_title > 0)
@@ -111,7 +112,7 @@ class SeriesSidebar:
             content=ft.Column(tight=True, spacing=10, width=460,
                               horizontal_alignment=ft.CrossAxisAlignment.STRETCH, controls=[
                 ft.Text(f"{count} livro(s) na série '{series}'.", size=12,
-                        color=ft.Colors.GREY_700),
+                        color=ft.Colors.ON_SURFACE_VARIANT),
                 field, titles, warning]),
             actions=[ft.TextButton("Cancelar", on_click=lambda _e: self.page.pop_dialog()),
                      ft.FilledButton("Renomear", icon=ft.Icons.EDIT, on_click=confirm)])

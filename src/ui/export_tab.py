@@ -13,8 +13,7 @@ from ..core.settings import Settings
 from ..exporting import exporter
 from ..library.database import LibraryBook
 from ..library.search import search
-from .widgets import (STATUS_COLORS, TAB_GALLERY, page_count, pager_controls, section,
-                      update_pager)
+from .widgets import page_count, pager_controls, section, status_color, update_pager
 
 if TYPE_CHECKING:  # for the editor only; avoids a circular import
     from .app import PersonalLibraryApp
@@ -40,10 +39,10 @@ class ExportTab:
         self.summary = ft.Text(weight=ft.FontWeight.BOLD)
         self.list_view = ft.ListView(controls=[], spacing=2, expand=True)
         self.empty = ft.Column(controls=[
-            ft.Text("Escolha a biblioteca (aba Galeria ou Importar) para ver os livros que podem "
-                    "ser exportados.", size=13, color=ft.Colors.GREY_700),
-            ft.OutlinedButton("Abrir a Galeria", icon=ft.Icons.COLLECTIONS_BOOKMARK,
-                              on_click=self.on_go_gallery),
+            ft.Text("Escolha a biblioteca em Configurações para ver os livros que podem ser "
+                    "exportados.", size=13, color=ft.Colors.ON_SURFACE_VARIANT),
+            ft.OutlinedButton("Abrir Configurações", icon=ft.Icons.SETTINGS,
+                              on_click=app.open_settings),
         ])
         self.prev_btn, self.page_label, self.next_btn = pager_controls(self.on_prev, self.on_next)
         self.dest_field = ft.TextField(label="Pasta de destino", value=settings.destination,
@@ -77,12 +76,12 @@ class ExportTab:
                        expand=True)
         hint = ft.Text("Uma pasta comum (pen drive, backup, outro computador). Para colocar "
                        "livros numa biblioteca use a aba Importar.", size=11,
-                       color=ft.Colors.GREY_700)
+                       color=ft.Colors.ON_SURFACE_VARIANT)
         settings = ft.Column(scroll=ft.ScrollMode.AUTO, spacing=10, expand=True, controls=[
             section("Destino", dest_row, hint),
             section("Formato", self.cb_folder, self.cb_opf, self.cb_cover, ft.Text(
                 "A pasta exportada pode ser adicionada em outra biblioteca com 'Adicionar de "
-                "pastas e subpastas'.", size=11, color=ft.Colors.GREY_700)),
+                "pastas e subpastas'.", size=11, color=ft.Colors.ON_SURFACE_VARIANT)),
         ])
         # Buttons outside the scroll area: always visible, even in short windows.
         buttons = ft.Row(controls=[self.btn_dry, self.btn_export, self.btn_undo], spacing=8)
@@ -131,12 +130,12 @@ class ExportTab:
             ft.Column(controls=[
                 ft.Text(f"{book.title} — {book.authors_text}", size=13, max_lines=1,
                         overflow=ft.TextOverflow.ELLIPSIS),
-                ft.Text(detail, size=11, color=ft.Colors.GREY_600, max_lines=1,
+                ft.Text(detail, size=11, color=ft.Colors.ON_SURFACE_VARIANT, max_lines=1,
                         overflow=ft.TextOverflow.ELLIPSIS),
             ], spacing=0, expand=True),
         ]
         if status is not None:
-            controls.append(ft.Text(status.value, color=STATUS_COLORS[status],
+            controls.append(ft.Text(status.value, color=status_color(status, self.app.page),
                                     weight=ft.FontWeight.BOLD, size=12, width=80))
         return ft.Row(controls=controls, vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
@@ -186,9 +185,6 @@ class ExportTab:
     def on_next(self, _event: Any) -> None:
         self.page_index += 1
         self.refresh()
-
-    async def on_go_gallery(self, _event: Any) -> None:
-        await self.app.go_to_tab(TAB_GALLERY)
 
     async def on_pick_destination(self, _event: Any) -> None:
         folder = await self.app.pick_directory("Escolha a pasta de destino")

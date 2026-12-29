@@ -9,8 +9,8 @@ def test_shows_the_open_library_as_cover_grid(app, make_library, tmp_path):
     gallery = app.gallery
     assert gallery.body.controls == [gallery.grid] and len(gallery.grid.controls) == 4
     assert gallery.count_text.value == "4 livro(s)"
-    assert "4 livro(s) em" in gallery.library_status.value
-    assert gallery.library_field.value == str(root)
+    assert gallery.library_status.value == f"4 livro(s) em {root}"
+    assert not gallery.btn_settings.visible
     assert gallery.view[0].title == "Física Básica"  # most recent first
 
 
@@ -32,12 +32,17 @@ def test_search_and_sort(app, make_library, tmp_path):
     assert app.settings.gallery_sort == "title"
 
 
-def test_typed_folder_that_is_not_a_library(app, tmp_path):
-    app.gallery.library_field.value = str(tmp_path)
-    asyncio.run(app.gallery.on_reload(None))
+def test_a_library_that_stopped_working_points_to_settings(app, make_library, tmp_path):
+    root = open_library(app, make_library, tmp_path)
+    (root / "metadata.db").unlink()  # moved or deleted while the app was closed
+    asyncio.run(app.gallery.on_reload(None))  # Recarregar
     assert app.library is None
     assert app.gallery.body.controls == [app.gallery.empty_state]
     assert "não é uma biblioteca" in app.gallery.library_status.value
+    assert "Configurações" in app.gallery.empty_text.value
+    assert app.gallery.btn_settings.visible
+    asyncio.run(app.gallery.btn_settings.on_click(None))
+    assert app.tabs.selected_index == 3  # Configurações
 
 
 def test_details_dialog_opens_book(app, ui, make_library, tmp_path, monkeypatch):

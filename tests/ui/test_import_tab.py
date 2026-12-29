@@ -171,7 +171,7 @@ def test_import_needs_library_and_tool(app, tmp_path, make_pdf, make_library, fa
     assert any("Escolha a biblioteca" in line for line in log_lines(app))
     fake_cli.set(None)
     open_library(app, make_library, tmp_path)
-    assert tab.cli_text.visible and tab.cli_field.visible  # asks for the path of the tool
+    assert tab.cli_text.visible and "Configurações" in tab.cli_text.value  # where to set it
     asyncio.run(tab.on_import(None))
     assert any("não encontrado" in line for line in log_lines(app))
     assert tab.btn_import.disabled
@@ -183,7 +183,8 @@ def test_import_flow_updates_list_and_gallery(app, tmp_path, make_pdf, make_libr
     root = open_library(app, make_library, tmp_path)
     tab.sources = [_sources(tmp_path, make_pdf)]
     asyncio.run(tab.on_scan(None))
-    assert not tab.btn_import.disabled and not tab.cli_field.visible
+    assert not tab.btn_import.disabled and not tab.cli_text.visible
+    assert tab.destination.library_text.value == str(root)  # item 3: current library
     calls = []
 
     def fake_import(entries, library, options, cli, progress=None, cancel=None):
@@ -227,28 +228,44 @@ def test_undo_import(app, tmp_path, make_library, fake_cli, monkeypatch):
 
 # ---------------------------------------------------------------- Groq AI
 
-def test_ai_fields_follow_the_checkbox(app):
+def set_groq_key(app, key):
+    """Types the key in Configurações (the Importar tab follows it)."""
+    app.settings_tab.ai_key_field.value = key
+    app.settings_tab.on_ai_change(None)
+
+
+def test_use_ai_only_appears_with_a_key(app, monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     tab = app.import_tab
-    assert not tab.cb_ai.value and not tab.ai_row.visible and not tab.ai_hint.visible
+    assert not tab.cb_ai.visible and not tab.ai_hint.visible  # no key: no AI option
+    set_groq_key(app, " gsk_abc ")
+    assert tab.cb_ai.visible and not tab.ai_hint.visible
     tab.cb_ai.value = True
     tab.on_ai_toggle(None)
-    assert tab.ai_row.visible and tab.ai_hint.visible
-    tab.ai_key_field.value = " gsk_abc "
-    tab.ai_model_field.value = ""
-    tab.store(app.settings)
-    assert app.settings.ai_enabled and app.settings.groq_api_key == "gsk_abc"
-    assert app.settings.groq_model == "llama-3.3-70b-versatile"  # empty = default model
+    assert tab.ai_hint.visible and app.settings.ai_enabled
+    assert app.settings.groq_api_key == "gsk_abc"
+    set_groq_key(app, "")  # erased: the option goes away
+    assert not tab.cb_ai.visible and not tab.ai_hint.visible
 
 
-def test_scan_with_ai_needs_the_key(app, tmp_path, make_pdf, monkeypatch):
+def test_the_key_can_come_from_the_environment(app, monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "gsk_env")
+    app.import_tab.refresh_ai()
+    assert app.import_tab.cb_ai.visible
+
+
+def test_without_a_key_the_scan_does_not_use_ai(app, tmp_path, make_pdf, monkeypatch):
+    """A tick left from before (the key was erased) does not send anything to the AI."""
+    from src.importing.groq_client import GroqClient
+
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setattr(GroqClient, "chat_json", lambda *a, **k: (_ for _ in ()).throw(
+        AssertionError("a IA não deveria ser chamada")))
     tab = app.import_tab
     tab.sources = [_sources(tmp_path, make_pdf)]
     tab.cb_ai.value = True
-    tab.ai_key_field.value = ""
     asyncio.run(tab.on_scan(None))
-    assert any("Informe a chave da API da Groq" in line for line in log_lines(app))
-    assert tab.entries == []  # analysed nothing
+    assert len(tab.entries) == 3 and not any("IA:" in line for line in log_lines(app))
 
 
 def test_scan_with_ai_fills_the_review_list(app, tmp_path, make_pdf, monkeypatch):
@@ -267,8 +284,8 @@ def test_scan_with_ai_fills_the_review_list(app, tmp_path, make_pdf, monkeypatch
     src = tmp_path / "src"
     make_pdf(src / "arquivo qualquer.pdf", text="Primeira página do livro")
     tab.sources = [src]
+    set_groq_key(app, "gsk_teste")
     tab.cb_ai.value = True
-    tab.ai_key_field.value = "gsk_teste"
     asyncio.run(tab.on_scan(None))
     [entry] = tab.entries
     assert (entry.title, entry.author, entry.series, entry.series_index) == (
@@ -288,8 +305,8 @@ def test_ai_failure_keeps_the_app_guess(app, tmp_path, make_pdf, monkeypatch):
     monkeypatch.setattr(GroqClient, "chat_json", fake_chat)
     tab = app.import_tab
     tab.sources = [_sources(tmp_path, make_pdf)]
+    set_groq_key(app, "gsk_errada")
     tab.cb_ai.value = True
-    tab.ai_key_field.value = "gsk_errada"
     asyncio.run(tab.on_scan(None))
     assert sorted(e.title for e in tab.entries) == ["Livro Dois", "Livro Um", "copia"]
     lines = log_lines(app)

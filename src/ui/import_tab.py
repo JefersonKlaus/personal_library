@@ -13,10 +13,15 @@ from ..core.models import BookEntry, ImportOptions, Status
 from ..core.settings import Settings
 from ..importing import ai_metadata, analysis, importer
 from ..importing.groq_client import DEFAULT_MODEL, GroqClient, resolve_api_key
+from ..library.cli import LibraryCli
+from ..library.location import new_library_path
 from ..library.manager import PRODUCT
 from ..parsing.import_spec import PATTERN_HELP, PatternError, compile_spec, describe_pattern
-from .widgets import (STATUS_COLORS, format_size, option_grid, page_count, pager_controls,
-                      section, update_pager)
+from .import_destination import ImportDestination, same_folder
+from .settings_tab import ai_key_configured
+from .theme import WARNING, tone
+from .widgets import (format_size, option_grid, page_count, pager_controls, section,
+                      status_color, update_pager)
 
 if TYPE_CHECKING:  # for the editor only; avoids a circular import
     from .app import PersonalLibraryApp
@@ -47,7 +52,7 @@ class ImportTab:
         self.entries: list[BookEntry] = []
         self.page_index = 0
         # 1. Choose the PDFs
-        self.source_label = ft.Text(size=12, color=ft.Colors.GREY_700)
+        self.source_label = ft.Text(size=12, color=ft.Colors.ON_SURFACE_VARIANT)
         self.source_input = ft.TextField(label="Colar caminho (pasta ou PDF)", dense=True,
                                          expand=True, on_submit=self.on_add_typed)
         self.cb_recursive = ft.Checkbox(label="Incluir subpastas", value=opts.recursive)
@@ -57,20 +62,15 @@ class ImportTab:
         self.cb_author_first = ft.Checkbox(
             label="Automático: autor vem primeiro", value=opts.author_first,
             tooltip="Só vale sem padrão: 'Autor - Título' em vez de 'Título - Autor'.")
-        # AI (Groq): fills in the data book by book
+        # AI (Groq): fills in the data book by book. Only offered when there is a key
+        # (Configurações); the tick is remembered even while there is none.
         self.cb_ai = ft.Checkbox(label="Usar Groq AI para preencher os dados",
                                  value=settings.ai_enabled, on_change=self.on_ai_toggle)
-        self.ai_key_field = ft.TextField(
-            label="Chave da API da Groq", value=settings.groq_api_key, password=True,
-            can_reveal_password=True, dense=True, expand=True,
-            hint_text="gsk_… (crie em console.groq.com)")
-        self.ai_model_field = ft.TextField(label="Modelo", value=settings.groq_model,
-                                           dense=True, width=260)
         self.ai_hint = ft.Text(
             "Ao analisar, cada PDF é enviado à Groq, um por vez: nome do arquivo, metadados, "
             "número de páginas, o que o app deduziu e o texto das primeiras páginas (o PDF "
-            "em si não é enviado). A chave fica salva nas preferências deste computador.",
-            size=11, color=ft.Colors.GREY_700)
+            "em si não é enviado). Chave e modelo ficam em Configurações.",
+            size=11, color=ft.Colors.ON_SURFACE_VARIANT)
         # 2. Check the data
         self.pattern_field = ft.TextField(
             label="Como importar: parâmetros, delimitadores e valores fixos (vazio = automático)",
@@ -85,7 +85,7 @@ class ImportTab:
         self.list_view = ft.ListView(controls=[], spacing=6, expand=True)
         self.empty_text = ft.Text(
             "Adicione PDFs ou uma pasta: título e autor são lidos e ajustados automaticamente. "
-            "Confira aqui antes de importar.", size=13, color=ft.Colors.GREY_700)
+            "Confira aqui antes de importar.", size=13, color=ft.Colors.ON_SURFACE_VARIANT)
         self.prev_btn, self.page_label, self.next_btn = pager_controls(self.on_prev, self.on_next)
         # 3. Import into the library
         self.tags_field = ft.TextField(
@@ -95,10 +95,9 @@ class ImportTab:
                                           on_click=self.on_import, disabled=True)
         self.btn_undo_import = ft.OutlinedButton("Desfazer última importação", icon=ft.Icons.UNDO,
                                                  on_click=self.on_undo_import)
-        self.cli_text = ft.Text(size=12, color=ft.Colors.ORANGE_800)
-        self.cli_field = ft.TextField(
-            label=f"Caminho do {PRODUCT} (pasta de instalação ou a ferramenta de linha de comando)",
-            value=settings.cli_path, dense=True, on_change=self.on_cli_change)
+        # Where the books go: the current library or another one (created if needed).
+        self.destination = ImportDestination(app, on_change=self.on_destination_change)
+        self.cli_text = ft.Text(size=12)  # the library tool was not found (colour: refresh)
         app.register_actions(self.btn_scan, self.btn_apply_pattern, self.btn_import,
                              self.btn_undo_import)
 
@@ -116,8 +115,6 @@ class ImportTab:
         ], vertical_alignment=ft.CrossAxisAlignment.CENTER)
         options = option_grid(self.cb_recursive, self.cb_dupes, self.cb_pdf_meta,
                               self.cb_author_first)
-        self.ai_row = ft.Row(controls=[self.ai_key_field, self.ai_model_field],
-                             vertical_alignment=ft.CrossAxisAlignment.CENTER)
         presets = ft.PopupMenuButton(
             content=ft.Row(controls=[ft.Text("Modelos", size=13),
                                      ft.Icon(ft.Icons.ARROW_DROP_DOWN)], tight=True, spacing=0),
@@ -135,14 +132,13 @@ class ImportTab:
         pager = ft.Row(controls=[self.prev_btn, self.page_label, self.next_btn], spacing=12)
         import_row = ft.Row(controls=[self.tags_field, self.btn_import, self.btn_undo_import],
                             vertical_alignment=ft.CrossAxisAlignment.CENTER)
-        picker = self.app.library_picker
         return ft.Container(padding=12, expand=True, content=ft.Column(controls=[
             section("1. Escolha os PDFs", pick_row, self.source_label, options, self.cb_ai,
-                    self.ai_row, self.ai_hint),
+                    self.ai_hint),
             section("2. Confira os dados (ajustados automaticamente)", pattern_row,
                     self.pattern_preview, review_actions, self.review_body, pager, expand=True),
-            section("3. Importar para a biblioteca", picker.panel, import_row,
-                    picker.current_row, self.cli_text, self.cli_field),
+            section("3. Importar para a biblioteca", self.destination.group, import_row,
+                    self.cli_text),
         ], spacing=10, expand=True))
 
     def refresh(self) -> None:
@@ -169,16 +165,20 @@ class ImportTab:
 
     def store(self, settings: Settings) -> None:
         settings.last_sources = [str(path) for path in self.sources]
-        settings.cli_path = (self.cli_field.value or "").strip()
         settings.ai_enabled = bool(self.cb_ai.value)
-        settings.groq_api_key = (self.ai_key_field.value or "").strip()
-        settings.groq_model = (self.ai_model_field.value or "").strip() or DEFAULT_MODEL
         settings.set_options(self.options)
+        self.destination.store(settings)
 
     # ================================================================== AI (Groq)
 
     def _show_ai_fields(self) -> None:
-        self.ai_row.visible = self.ai_hint.visible = bool(self.cb_ai.value)
+        """"Usar Groq AI" only appears when a key is configured (Configurações)."""
+        self.cb_ai.visible = ai_key_configured(self.app.settings)
+        self.ai_hint.visible = self.cb_ai.visible and bool(self.cb_ai.value)
+
+    def refresh_ai(self) -> None:
+        """The key was typed or erased in Configurações."""
+        self._show_ai_fields()
 
     def on_ai_toggle(self, _event: Any) -> None:
         self._show_ai_fields()
@@ -186,15 +186,13 @@ class ImportTab:
         self.app.page.update()
 
     def groq_client(self) -> GroqClient | None:
-        """The Groq client if "Usar Groq AI" is ticked; None if it is not.
-
-        Raises ValueError (message ready to be shown) if the key is missing."""
-        if not self.cb_ai.value:
+        """The Groq client if "Usar Groq AI" is offered (there is a key) and ticked; None
+        if it is not."""
+        settings = self.app.settings
+        key = resolve_api_key(settings.groq_api_key)
+        if not (self.cb_ai.value and key):
             return None
-        key = resolve_api_key(self.ai_key_field.value or "")
-        if not key:
-            raise ValueError("Informe a chave da API da Groq (ou desmarque Usar Groq AI).")
-        return GroqClient(key, (self.ai_model_field.value or "").strip() or DEFAULT_MODEL)
+        return GroqClient(key, settings.groq_model.strip() or DEFAULT_MODEL)
 
     async def _fill_with_ai(self, entries: list[BookEntry], client: GroqClient,
                             options: ImportOptions) -> str:
@@ -212,17 +210,25 @@ class ImportTab:
         return message + (" (cancelado)" if report.cancelled else "")
 
     def refresh_library(self) -> None:
-        """Was the library tool found? And can the Importar button be used?"""
+        """Where the books go, was the library tool found, and can Importar be used?"""
+        page = self.app.page
+        self.destination.refresh()
         cli = self.app.cli()
         self.cli_text.value = "" if cli else (f"{PRODUCT} não encontrado: instale-o ou informe o "
-                                              "caminho abaixo.")
-        self.cli_text.visible = self.cli_field.visible = cli is None
+                                              "caminho em Configurações.")
+        self.cli_text.visible = cli is None
+        self.cli_text.color = tone(WARNING, page)
         self.refresh_import_button()
 
     def refresh_import_button(self) -> None:
         ready = any(entry.usable for entry in self.entries)
         self.btn_import.disabled = self.app.busy or not (
-            ready and self.app.library is not None and self.app.cli() is not None)
+            ready and self.destination.ready() and self.app.cli() is not None)
+
+    def on_destination_change(self) -> None:
+        self.refresh_import_button()
+        self.app.save()
+        self.app.page.update()
 
     def _update_sources_label(self) -> None:
         if not self.sources:
@@ -268,10 +274,10 @@ class ImportTab:
                 field("Autor(es), separe com &", "author", entry.author, expand=2),
                 field("Série", "series", entry.series, expand=2),
                 field("Vol.", "series_index", volume, width=72),
-                ft.Text(entry.status.value, color=STATUS_COLORS[entry.status],
+                ft.Text(entry.status.value, color=status_color(entry.status, self.app.page),
                         weight=ft.FontWeight.BOLD, width=84),
             ], vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            ft.Text(detail, size=11, color=ft.Colors.GREY_600),
+            ft.Text(detail, size=11, color=ft.Colors.ON_SURFACE_VARIANT),
         ], spacing=0)
 
     def toggle(self, entry: BookEntry, value: bool) -> None:
@@ -331,18 +337,19 @@ class ImportTab:
         try:
             spec = compile_spec((self.pattern_field.value or "").strip())
         except PatternError as exc:
-            preview.value, preview.color = f"Inválido: {exc}", ft.Colors.RED_700
+            preview.value, preview.color = f"Inválido: {exc}", ft.Colors.ERROR
             return False
         name = self._preview_name()
         if name is None:
             preview.value = ("Modo automático: título, autor e volume são deduzidos."
                              if spec is None else
                              "Configuração válida. Adicione PDFs para ver o exemplo.")
-            preview.color = ft.Colors.GREY_700
+            preview.color = ft.Colors.ON_SURFACE_VARIANT
             return True
         described = describe_pattern(name, spec, bool(self.cb_author_first.value))
         preview.value = described.text
-        preview.color = ft.Colors.INDIGO_700 if described.ok else ft.Colors.ORANGE_800
+        preview.color = (ft.Colors.PRIMARY if described.ok
+                         else tone(WARNING, self.app.page))
         return True
 
     def on_pattern_change(self, _event: Any) -> None:
@@ -365,7 +372,7 @@ class ImportTab:
         self.pattern_field.value = value
         if value.endswith("="):  # template to be completed (e.g. "@auth="): does not apply yet
             self.pattern_preview.value = "Complete o valor fixo depois do = e clique em Aplicar."
-            self.pattern_preview.color = ft.Colors.GREY_700
+            self.pattern_preview.color = ft.Colors.ON_SURFACE_VARIANT
             self.app.page.update()
             return
         await self.on_apply_pattern(None)
@@ -414,11 +421,6 @@ class ImportTab:
         self.refresh_list()
         self.app.save()
 
-    def on_cli_change(self, _event: Any) -> None:
-        self.app.settings.cli_path = (self.cli_field.value or "").strip()
-        self.refresh_library()
-        self.app.page.update()
-
     # ================================================================== actions
 
     async def on_scan(self, _event: Any) -> None:
@@ -431,11 +433,7 @@ class ImportTab:
             return
         options = self.collect_options()
         self.app.save()
-        try:
-            client = self.groq_client()
-        except ValueError as exc:
-            self.app.log(str(exc), True)
-            return
+        client = self.groq_client()
         exclude = self.app.library  # never re-reads the library itself
         try:
             files = await asyncio.to_thread(analysis.find_pdfs, self.sources, options.recursive,
@@ -463,17 +461,73 @@ class ImportTab:
         self.refresh_list()
 
     async def on_import(self, _event: Any) -> None:
-        """Adds the ticked books to the open library."""
-        library, cli = self.app.library, self.app.cli()
+        """Adds the ticked books to the chosen destination (item 3): the current library,
+        another library, or a folder where a new library is created first (confirmed)."""
+        cli = self.app.cli()
         if not any(entry.usable for entry in self.entries):
             self.app.log("Nenhum livro marcado para importar.", True)
-            return
-        if library is None:
-            self.app.log("Escolha a biblioteca (item 3) antes de importar.", True)
             return
         if cli is None:
             self.app.log(f"{PRODUCT} não encontrado: instale-o para importar.", True)
             return
+        destination = self.destination
+        if destination.use_current:
+            if self.app.library is None:
+                self.app.log("Escolha a biblioteca em Configurações (ou outra pasta no item 3) "
+                             "antes de importar.", True)
+                return
+            await self._import_into(self.app.library, cli)
+            return
+        folder = destination.folder()
+        if folder is None:
+            self.app.log("Escolha a pasta de destino (item 3) antes de importar.", True)
+            return
+        library = destination.library()
+        if library is not None:
+            await self._import_into(library, cli)
+        else:  # not a library yet: create one there
+            self._confirm_create(new_library_path(folder), cli)
+
+    def _confirm_create(self, target: Path, cli: LibraryCli) -> None:
+        page = self.app.page
+        count = sum(1 for entry in self.entries if entry.usable)
+
+        async def create(_event: Any) -> None:
+            page.pop_dialog()
+            await self.create_and_import(target, cli)
+
+        page.show_dialog(ft.AlertDialog(
+            title=ft.Text("Criar biblioteca e importar"),
+            content=ft.Column(tight=True, spacing=8, width=520, controls=[
+                ft.Text("A pasta de destino ainda não é uma biblioteca. Uma biblioteca nova "
+                        "(vazia) será criada em:"),
+                ft.Text(str(target), weight=ft.FontWeight.BOLD, selectable=True),
+                ft.Text(f"e os {count} livro(s) marcados serão importados nela. A biblioteca "
+                        "atual (Configurações) não muda.", size=12),
+                ft.Text("Se algum programa estiver usando uma biblioteca de e-books, feche-o "
+                        "antes de continuar.", size=12, color=ft.Colors.ON_SURFACE_VARIANT),
+            ]),
+            actions=[ft.TextButton("Cancelar", on_click=lambda _e: page.pop_dialog()),
+                     ft.FilledButton("Criar e importar", icon=ft.Icons.CREATE_NEW_FOLDER,
+                                     on_click=create)]))
+
+    async def create_and_import(self, target: Path, cli: LibraryCli) -> None:
+        self.app.set_busy(True)
+        self.app.status_text.value = f"Criando a biblioteca em {target}…"
+        self.app.page.update()
+        try:
+            ok, error = await asyncio.to_thread(cli.create_library, target)
+        finally:
+            self.app.set_busy(False)
+        if not ok:
+            self.app.log(f"Não foi possível criar a biblioteca: {error}", True)
+            return
+        self.app.log(f"Biblioteca criada em {target}.")
+        self.destination.folder_field.value = str(target)  # from now on it is a library
+        self.destination.on_changed(None)
+        await self._import_into(target, cli)
+
+    async def _import_into(self, library: Path, cli: LibraryCli) -> None:
         options = self.collect_options()
         self.app.save()
         try:
@@ -485,13 +539,18 @@ class ImportTab:
             return
         self.app.log_errors(report.errors)
         self.refresh_list()
-        if report.added:
-            await self.app.open_library(library)  # the gallery already shows the new books
-        self.app.log(report.summary() + (" Veja na aba Galeria." if report.added else ""),
-                     error=bool(report.failed))
+        if same_folder(library, self.app.library):
+            if report.added:
+                await self.app.open_library(library)  # the gallery already shows the new books
+            where = " Veja na aba Galeria." if report.added else ""
+        else:  # another library: the gallery keeps showing the current one
+            where = (f" Destino: {library} (a Galeria mostra a biblioteca atual; para ver estes "
+                     "livros lá, escolha esta biblioteca em Configurações).")
+        self.app.log(report.summary() + where, error=bool(report.failed))
 
     async def on_undo_import(self, _event: Any) -> None:
-        library, cli = self.app.library, self.app.cli()
+        """Undoes the latest import into the destination chosen in item 3."""
+        library, cli = self.destination.library(), self.app.cli()
         record = importer.latest_import(library) if library else None
         if record is None:
             self.app.log("Não há importação para desfazer nesta biblioteca.", True)
@@ -514,4 +573,5 @@ class ImportTab:
                 entry.status, entry.selected = Status.READY, True
                 entry.notes = [n for n in entry.notes if not n.startswith("na biblioteca")]
         self.refresh_list()
-        await self.app.open_library(library)
+        if same_folder(library, self.app.library):
+            await self.app.open_library(library)

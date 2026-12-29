@@ -67,9 +67,11 @@ def process_options() -> dict[str, Any]:
     return options
 
 
-def open_window(path: Path, title: str, screen_height: float | None = None) -> subprocess.Popen:
-    """Starts the reader window and returns at once. Raises OSError when a separate
-    process is not possible (e.g. a packaged app, which has no Python to run it)."""
+def open_window(path: Path, title: str, screen_height: float | None = None,
+                dark: bool = False) -> subprocess.Popen:
+    """Starts the reader window (in dark mode if `dark`, like the app) and returns at once.
+    Raises OSError when a separate process is not possible (e.g. a packaged app, which has
+    no Python to run it)."""
     # Packaged app: sys.executable is the app itself (or nothing), and running it would
     # open a second copy of the app instead of a reader window.
     interpreter = Path(sys.executable or "").name.lower()
@@ -77,7 +79,7 @@ def open_window(path: Path, title: str, screen_height: float | None = None) -> s
         raise OSError("o app empacotado não abre janelas extras")
     width, height = window_size(screen_height)
     command = [sys.executable, "-m", MODULE, "--title", title, "--width", str(width),
-               "--height", str(height), str(path)]
+               "--height", str(height), *(["--dark"] if dark else []), str(path)]
     options = process_options()
     errors = None
     try:

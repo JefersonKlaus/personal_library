@@ -8,7 +8,7 @@ def test_roundtrip(tmp_path):
     path = tmp_path / "cfg" / "settings.json"
     saved = settings.Settings(library="/l", cli_path="/c", destination="/d", last_sources=["/a"],
                               export_folder_per_book=False, export_opf=False,
-                              export_cover=False, gallery_sort="title")
+                              export_cover=False, gallery_sort="title", dark_mode=True)
     saved.set_options(ImportOptions(tags=["x"], filename_pattern="@name - @vol"))
     assert settings.save_settings(saved, path)
     loaded = settings.load_settings(path)

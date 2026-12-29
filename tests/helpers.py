@@ -151,6 +151,32 @@ class RecordingCli:
         return (False, self.error) if book_id in self.fail_ids else (True, "")
 
 
+class ConvertingCli:
+    """The library tool with its converter: records what it converted and added."""
+
+    def __init__(self, fail_titles=(), error="ValueError: No text found", has_converter=True):
+        self.fail_titles, self.error = set(fail_titles), error
+        self.has_converter = has_converter
+        self.converted, self.added = [], []
+
+    def converter(self):
+        return Path("ebook-convert") if self.has_converter else None
+
+    def convert(self, source, target, opf, cover, cancel=None):
+        metadata = Path(opf).read_text(encoding="utf-8")
+        title = next(book[0] for book in SAMPLE_BOOKS if f">{book[0]}<" in metadata)
+        self.converted.append((Path(source).name, title, cover is not None))
+        if title in self.fail_titles:
+            return False, self.error
+        Path(target).write_text("epub")
+        return True, ""
+
+    def add_format(self, library, book_id, book_file):
+        assert Path(book_file).read_text() == "epub"  # added while the file still exists
+        self.added.append(book_id)
+        return True, ""
+
+
 # ---------------------------------------------------------------- interface (fake Flet)
 #
 # Checks the wiring logic of the interface (buttons -> functions, state, messages), NOT the
@@ -158,7 +184,8 @@ class RecordingCli:
 
 UI_MODULES = ("app", "import_tab", "gallery_tab", "export_tab", "library_picker", "book_views",
               "widgets", "keyboard", "metadata_dialog", "reader", "reader_window",
-              "reader_launcher", "book_opener", "library_edits", "selection")
+              "reader_launcher", "book_opener", "library_edits", "selection", "theme",
+              "settings_tab", "import_destination")
 ENUM_NAMES = {"Colors", "Icons", "FontWeight", "CrossAxisAlignment", "ScrollMode", "StackFit",
               "ThemeMode", "FilePickerFileType", "TextOverflow", "TextAlign", "BoxFit",
               "Alignment", "MainAxisAlignment", "Border", "VisualDensity", "MouseCursor",

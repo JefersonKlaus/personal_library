@@ -47,7 +47,7 @@ def test_open_book_starts_a_reader_window_and_does_not_wait(app, ui, make_librar
     make_pdf(book.main_file(root), pages=3)
     app.page.window.height = 900
     press_open_book(app, book)
-    assert ui.opened_windows == [(book.main_file(root), "Dom Casmurro", 900)]
+    assert ui.opened_windows == [(book.main_file(root), "Dom Casmurro", 900, False)]
     assert app.opener.reader is None and app.content.controls[1] is app.tabs  # app untouched
     assert app.page.dialogs == []  # the details window closed
     assert log_lines(app)[-1] == "'Dom Casmurro' aberto em uma janela de leitura."
@@ -58,7 +58,7 @@ def test_several_books_open_in_several_windows(app, ui, make_library, tmp_path):
     for book in app.books[:2]:
         make_pdf(book.main_file(root), pages=3)
         press_open_book(app, book)
-    assert [title for _path, title, _height in ui.opened_windows] == \
+    assert [title for _path, title, _height, _dark in ui.opened_windows] == \
         [book.title for book in app.books[:2]]
 
 

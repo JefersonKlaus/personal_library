@@ -10,22 +10,25 @@ import flet as ft
 from ..core.paths import THUMBS_DIR
 from ..core.settings import Settings
 from ..library.database import LibraryBook
+from ..library.converter import convert_books
 from ..library.metadata_editor import apply_changes
 from ..library.renamer import rename_book, rename_series
 from ..library.search import NO_SERIES, SORTS, in_series, search, sort_books
 from ..library.thumbnails import thumbnail
 from .book_views import BookCard, BookDetailsDialog
+from .convert_dialog import ConvertDialog, failures_dialog
 from .library_edits import LibraryEdits
 from .metadata_dialog import MetadataDialog
 from .selection import Selection
 from .series_sidebar import SeriesSidebar
+from .theme import GOOD, tone
 from .widgets import page_count, pager_controls, update_pager
 
 if TYPE_CHECKING:  # for the editor only; avoids a circular import
     from .app import PersonalLibraryApp
 
 GALLERY_PAGE_SIZE = 60
-NO_LIBRARY = "Escolha a pasta da sua biblioteca para ver os livros."
+NO_LIBRARY = "Escolha a sua biblioteca em Configurações para ver os livros."
 
 
 class GalleryTab:
@@ -43,10 +46,7 @@ class GalleryTab:
         self.selection = Selection()
         self.edits = LibraryEdits(app)
         self.thumb_cache: Path | None = THUMBS_DIR
-        self.library_field = ft.TextField(
-            label="Biblioteca (pasta da biblioteca)", value=app.settings.library, dense=True,
-            expand=True, on_submit=self.on_reload)
-        self.library_status = ft.Text(size=12, color=ft.Colors.GREY_700)
+        self.library_status = ft.Text(size=12, color=ft.Colors.ON_SURFACE_VARIANT)
         self.search_field = ft.TextField(
             hint_text="Buscar por título, autor, etiqueta, série ou editora",
             prefix_icon=ft.Icons.SEARCH, dense=True, expand=True, on_change=self.on_search)
@@ -55,15 +55,18 @@ class GalleryTab:
             label="Ordenar por", dense=True, width=220, value=sort if sort in SORTS else "added",
             options=[ft.DropdownOption(key=key, text=text) for key, text in SORTS.items()],
             on_select=self.on_sort)
-        self.count_text = ft.Text(size=12, color=ft.Colors.GREY_700)
+        self.count_text = ft.Text(size=12, color=ft.Colors.ON_SURFACE_VARIANT)
         self.grid = ft.GridView(controls=[], expand=True, max_extent=170,
                                 child_aspect_ratio=0.56, spacing=14, run_spacing=14, padding=4)
-        self.empty_text = ft.Text(NO_LIBRARY, size=14, color=ft.Colors.GREY_700,
+        self.empty_text = ft.Text(NO_LIBRARY, size=14, color=ft.Colors.ON_SURFACE_VARIANT,
                                   text_align=ft.TextAlign.CENTER)
+        # Without a library: the way to Configurações, where it is chosen.
+        self.btn_settings = ft.FilledTonalButton("Abrir Configurações", icon=ft.Icons.SETTINGS,
+                                                 on_click=app.open_settings, visible=False)
         self.empty_state = ft.Container(
             content=ft.Column(controls=[
-                ft.Icon(ft.Icons.COLLECTIONS_BOOKMARK, size=56, color=ft.Colors.GREY_400),
-                self.empty_text,
+                ft.Icon(ft.Icons.COLLECTIONS_BOOKMARK, size=56, color=ft.Colors.OUTLINE),
+                self.empty_text, self.btn_settings,
             ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, tight=True),
             alignment=ft.Alignment.CENTER, expand=True)
         self.body = ft.Column(controls=[self.empty_state], expand=True)
@@ -73,22 +76,18 @@ class GalleryTab:
                                      on_rename=self.rename_series)
 
     def build(self) -> ft.Control:
-        picker = self.app.library_picker
-        library_row = ft.Row(controls=[
-            self.library_field,
-            ft.OutlinedButton("Escolher…", icon=ft.Icons.FOLDER_OPEN, on_click=picker.on_choose),
-            ft.OutlinedButton("Criar nova…", icon=ft.Icons.CREATE_NEW_FOLDER,
-                              on_click=picker.on_create),
-            ft.IconButton(icon=ft.Icons.REFRESH, tooltip="Recarregar", on_click=self.on_reload),
-        ])
-        search_row = ft.Row(controls=[self.search_field, self.sort_dropdown, self.loading],
-                            vertical_alignment=ft.CrossAxisAlignment.CENTER)
+        # The library is chosen in Configurações; here it is only reloaded.
+        search_row = ft.Row(controls=[
+            self.search_field, self.sort_dropdown, self.loading,
+            ft.IconButton(icon=ft.Icons.REFRESH, tooltip="Recarregar a biblioteca",
+                          on_click=self.on_reload),
+        ], vertical_alignment=ft.CrossAxisAlignment.CENTER)
         pager = ft.Row(controls=[self.count_text, ft.Container(expand=True), self.prev_btn,
                                  self.page_label, self.next_btn],
                        vertical_alignment=ft.CrossAxisAlignment.CENTER)
         books_area = ft.Column(controls=[search_row, self.body, pager], spacing=10, expand=True)
         return ft.Container(padding=12, expand=True, content=ft.Column(controls=[
-            library_row, self.library_status,
+            self.library_status,
             ft.Row(controls=[self.sidebar.container, books_area], spacing=12, expand=True,
                    vertical_alignment=ft.CrossAxisAlignment.STRETCH),
         ], spacing=10, expand=True))
@@ -104,21 +103,24 @@ class GalleryTab:
 
     async def on_library_changed(self, error: str = "") -> None:
         """Called by the app when the library is opened, reloaded or fails."""
-        self.library_field.value = self.app.settings.library
         self.sidebar.refresh(self.app.books)
+        self.restyle()
         if self.app.library is None:
             self.library_status.value = error
-            self.library_status.color = ft.Colors.RED_700
             self._show_empty(NO_LIBRARY if not error else
-                             "Essa pasta não é uma biblioteca. Escolha a pasta da biblioteca "
-                             "ou crie uma nova.")
+                             "Não foi possível abrir a biblioteca. Escolha outra (ou crie uma "
+                             "nova) em Configurações.")
             return
         self.library_status.value = f"{len(self.app.books)} livro(s) em {self.app.library}"
-        self.library_status.color = ft.Colors.GREEN_800
         await self.apply_filters()
 
+    def restyle(self) -> None:
+        """Colour of the library line (error / ok) for the mode in use (light or dark)."""
+        self.library_status.color = (ft.Colors.ERROR if self.app.library is None
+                                     else tone(GOOD, self.app.page))
+
     async def on_reload(self, _event: Any) -> None:
-        await self.app.open_library(self.library_field.value)
+        await self.app.open_library(self.app.settings.library)
 
     # ------------------------------------------------------------------ search, order, pages
 
@@ -154,6 +156,7 @@ class GalleryTab:
 
     def _show_empty(self, message: str) -> None:
         self.empty_text.value = message
+        self.btn_settings.visible = self.app.library is None
         self.body.controls, self.grid.controls = [self.empty_state], []
         self.count_text.value = ""
         update_pager(self.prev_btn, self.page_label, self.next_btn, 0, 1)
@@ -215,7 +218,8 @@ class GalleryTab:
         return BookCard(book, cover, book.id in self.selection,
                         on_select=lambda _e: self.click(book.id), on_open=on_open,
                         on_context=lambda _e: self._keep_or_select(book.id),
-                        on_edit=lambda _e: self.edit_metadata(book, cover))
+                        on_edit=lambda _e: self.edit_metadata(book, cover),
+                        on_convert=lambda _e: self.convert(book))
 
     def click(self, book_id: int) -> None:
         """Left click (with Ctrl/Shift held or not): see Selection.click."""
@@ -251,25 +255,63 @@ class GalleryTab:
 
     # ------------------------------------------------------------------ changing the library
 
-    def edit_metadata(self, book: LibraryBook, cover: bytes | None) -> None:
-        """Right button > Editar metadados: the selected books (when the clicked one is
-        among them) or only the clicked one. Only books on screen count: a selected
+    def _targets(self, book: LibraryBook) -> list[LibraryBook]:
+        """The books a right-button action works on: the selected books (when the clicked
+        one is among them) or only the clicked one. Only books on screen count: a selected
         book hidden by the search or series filter is not changed."""
         self._keep_or_select(book.id)
-        books = [item for item in self.view if item.id in self.selection]
+        return [item for item in self.view if item.id in self.selection]
+
+    def edit_metadata(self, book: LibraryBook, cover: bytes | None) -> None:
+        """Right button > Editar metadados (one book or the selected ones)."""
+        books = self._targets(book)
         page = self.app.page
         dialog = MetadataDialog(books, cover if len(books) == 1 else None,
                                 on_save=self.save_metadata, close=page.pop_dialog,
-                                update=page.update)
+                                update=page.update, cancel_job=self.app.cancel_event.set)
         page.show_dialog(dialog.dialog)
 
-    async def save_metadata(self, books: list[LibraryBook], values: dict[str, str]) -> None:
+    async def save_metadata(self, books: list[LibraryBook],
+                            values: dict[str, str]) -> str | None:
+        """Writes the dialog values. Returns the error for the dialog to show (it stays
+        open, with what was typed, to try again), or None when everything was saved."""
         report = await self.edits.run(apply_changes, books, values, label="Gravando metadados")
         if report is None:
-            return
+            return self.edits.last_error or "Nada foi gravado."
         if report.done:
             await self.app.open_library(self.app.library)  # gallery, sidebar, export see it
         self.app.log(report.summary(), error=bool(report.failed))
+        if not report.failed:
+            return None
+        reasons = "; ".join(report.reasons[:3])
+        if report.total == 1:
+            return f"Não foi possível gravar: {reasons}"
+        saved = ("" if not report.done else " O outro foi gravado." if report.done == 1
+                 else f" Os outros {report.done} foram gravados.")
+        return (f"Não foi possível gravar em {report.failed} de {report.total} livros: "
+                f"{reasons}.{saved}")
+
+    def convert(self, book: LibraryBook) -> None:
+        """Right button > Converter para EPUB (one book or the selected ones)."""
+        books = self._targets(book)
+        page = self.app.page
+        dialog = ConvertDialog(books, self.app.library or Path("."),
+                               on_convert=self.convert_books, close=page.pop_dialog,
+                               update=page.update, problem=self.edits.converter_problem())
+        page.show_dialog(dialog.dialog)
+
+    async def convert_books(self, books: list[LibraryBook], replace: bool) -> None:
+        """Converts in the background (status bar: progress and Cancelar); the errors, if
+        any, open a window at the end."""
+        report = await self.edits.run(convert_books, books, replace,
+                                      label="Convertendo para EPUB")
+        if report is None:
+            return
+        if report.done:
+            await self.app.open_library(self.app.library)  # the new format shows everywhere
+        self.app.log(report.summary(), error=bool(report.failed))
+        if report.failed:
+            self.app.page.show_dialog(failures_dialog(report, self.app.page.pop_dialog))
 
     async def rename_book(self, book: LibraryBook, new_title: str) -> bool:
         """Renames a book (button next to the title). True if it worked."""

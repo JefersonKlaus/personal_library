@@ -6,13 +6,14 @@ from pathlib import Path
 from helpers import open_library
 
 
-def test_build_registers_picker_and_three_tabs(app):
+def test_build_registers_picker_and_four_tabs(app):
     assert app.file_picker in app.page.services
     assert len(app.page.added) == 1
-    assert app.tabs.length == 3
+    assert app.tabs.length == 4
     tab_bar, tab_view = app.tabs.content.controls
-    assert [tab.label for tab in tab_bar.tabs] == ["Importar", "Galeria", "Exportar"]
-    assert len(tab_view.controls) == 3
+    assert [tab.label for tab in tab_bar.tabs] == ["Galeria", "Importar", "Exportar",
+                                                   "Configurações"]
+    assert len(tab_view.controls) == 4
 
 
 def test_app_name(ui):
@@ -49,13 +50,13 @@ def test_open_library_is_shared_by_all_tabs(app, make_library, tmp_path):
     assert app.settings.library == str(root)  # remembered for next time
     assert len(app.gallery.grid.controls) == 4
     assert len(app.export_tab.list_view.controls) == 4
-    assert not app.library_picker.is_open
+    assert app.library_picker.valid
 
 
 def test_open_invalid_or_empty_library(app, tmp_path):
     assert not asyncio.run(app.open_library(tmp_path))
     assert app.library is None and app.books == []
-    assert app.library_picker.is_open
+    assert not app.library_picker.valid
     assert not asyncio.run(app.open_library(""))
     assert app.settings.library == ""
 

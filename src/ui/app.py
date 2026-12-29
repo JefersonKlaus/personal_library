@@ -1,7 +1,10 @@
 """Main window: builds the tabs and offers the services they share.
 
 Services: log/status bar, background jobs with progress, folder picker, settings
-and the open library (the same one in the three tabs).
+and the open library (the same one in every tab).
+
+The first time (no library yet) only Configurações is shown, with a welcome note; after
+that the app always opens in the Galeria.
 """
 from __future__ import annotations
 
@@ -18,13 +21,16 @@ from .. import APP_NAME
 from ..core.settings import Settings, load_settings, save_settings
 from ..library.cli import LibraryCli
 from ..library.database import LibraryBook, LibraryError, load_library
+from ..library.location import is_library
+from . import theme
 from .book_opener import BookOpener
 from .export_tab import ExportTab
 from .gallery_tab import GalleryTab
 from .import_tab import ImportTab
 from .keyboard import ModifierKeys
 from .library_picker import LibraryPicker
-from .widgets import TAB_IMPORT
+from .settings_tab import SettingsTab
+from .widgets import TAB_GALLERY, TAB_SETTINGS
 
 logger = logging.getLogger(__name__)
 
@@ -46,11 +52,20 @@ class PersonalLibraryApp:
         # The open library (None if the chosen one does not exist or is not valid).
         self.library: Path | None = None
         self.books: list[LibraryBook] = []
+        # First run: nothing configured yet, so Configurações is the only screen. Whoever
+        # already has a library (e.g. from an older version) goes straight to the Galeria.
+        self.setup_mode = not self.settings.setup_done and not is_library(self.settings.library)
+        if not self.setup_mode:
+            self.settings.setup_done = True  # written with the next save
         self._build_status_bar()
+        # The moon turns on the dark mode; in the dark mode it becomes a sun (back to light).
+        self.btn_theme = ft.IconButton(on_click=self.on_toggle_theme)
+        self._apply_theme_mode()  # before the tabs: they paint for the mode in use
         self.library_picker = LibraryPicker(self)
         self.import_tab = ImportTab(self)
         self.gallery = GalleryTab(self)
         self.export_tab = ExportTab(self)
+        self.settings_tab = SettingsTab(self)
 
     # ================================================================== building
 
@@ -62,12 +77,14 @@ class PersonalLibraryApp:
                                             visible=False)
         self.log_view = ft.ListView(controls=[], spacing=0, auto_scroll=True, expand=True)
         self.log_panel = ft.Container(content=self.log_view, height=150, visible=False,
-                                      padding=8, bgcolor=ft.Colors.GREY_100, border_radius=8)
+                                      padding=8, bgcolor=ft.Colors.SURFACE_CONTAINER,
+                                      border_radius=8)
         self.btn_log = ft.TextButton("Registro", icon=ft.Icons.TERMINAL,
                                      on_click=self.on_toggle_log)
 
     def build(self) -> None:
-        """Registers the file picker and puts the three tabs in the window."""
+        """Registers the file picker and puts the tabs in the window (only Configurações,
+        with the tab bar hidden, on the first run)."""
         registry = getattr(self.page, "services", None)
         if registry is None:  # old versions of Flet use overlay
             registry = self.page.overlay
@@ -76,22 +93,27 @@ class PersonalLibraryApp:
             # In the browser, the right button would show the browser menu, not the gallery one.
             self.browser_menu = ft.BrowserContextMenu()
             registry.append(self.browser_menu)
+        self.tab_bar = ft.TabBar(visible=not self.setup_mode, tabs=[
+            ft.Tab(label="Galeria", icon=ft.Icons.COLLECTIONS_BOOKMARK),
+            ft.Tab(label="Importar", icon=ft.Icons.UPLOAD_FILE),
+            ft.Tab(label="Exportar", icon=ft.Icons.IOS_SHARE),
+            ft.Tab(label="Configurações", icon=ft.Icons.SETTINGS),
+        ])
         self.tabs = ft.Tabs(
-            length=3, selected_index=TAB_IMPORT, expand=True,
-            content=ft.Column(expand=True, controls=[
-                ft.TabBar(tabs=[
-                    ft.Tab(label="Importar", icon=ft.Icons.UPLOAD_FILE),
-                    ft.Tab(label="Galeria", icon=ft.Icons.COLLECTIONS_BOOKMARK),
-                    ft.Tab(label="Exportar", icon=ft.Icons.IOS_SHARE),
-                ]),
+            length=4, selected_index=TAB_SETTINGS if self.setup_mode else TAB_GALLERY,
+            expand=True, content=ft.Column(expand=True, controls=[
+                self.tab_bar,
                 ft.TabBarView(expand=True, controls=[
-                    self.import_tab.build(), self.gallery.build(), self.export_tab.build()]),
+                    self.gallery.build(), self.import_tab.build(), self.export_tab.build(),
+                    self.settings_tab.build()]),
             ]))
         header = ft.Row(controls=[
-            ft.Icon(ft.Icons.AUTO_STORIES, color=ft.Colors.INDIGO_700, size=28),
+            ft.Icon(ft.Icons.AUTO_STORIES, color=ft.Colors.PRIMARY, size=28),
             ft.Text(APP_NAME, size=22, weight=ft.FontWeight.BOLD),
             ft.Text("importe PDFs para a sua biblioteca, navegue pela galeria e exporte",
-                    size=12, color=ft.Colors.GREY_700),
+                    size=12, color=ft.Colors.ON_SURFACE_VARIANT),
+            ft.Container(expand=True),
+            self.btn_theme,
         ], vertical_alignment=ft.CrossAxisAlignment.CENTER)
         status_bar = ft.Row(controls=[self.status_text, self.progress, self.btn_cancel,
                                       self.btn_log],
@@ -106,6 +128,7 @@ class PersonalLibraryApp:
         self.library_picker.refresh()
         self.import_tab.refresh()
         self.export_tab.refresh()
+        self.settings_tab.refresh()
         self.page.update()
 
     async def use_app_context_menus(self) -> None:
@@ -134,10 +157,24 @@ class PersonalLibraryApp:
         self.tabs.selected_index = index
         self.page.update()
 
+    async def open_settings(self, _event: Any = None) -> None:
+        """The "Configurações" buttons of the other tabs."""
+        await self.go_to_tab(TAB_SETTINGS)
+
+    async def finish_setup(self) -> None:
+        """End of the first run: the tab bar appears and the app goes to the Galeria."""
+        self.setup_mode = False
+        self.settings.setup_done = True
+        self.save()
+        self.tab_bar.visible = True
+        self.settings_tab.refresh()
+        self.log("Tudo pronto. Configurações fica na última aba, para mudar depois.")
+        await self.go_to_tab(TAB_GALLERY)
+
     # ================================================================== open library
 
     async def open_library(self, path: str | Path | None) -> bool:
-        """Switches to the library in `path` (in the three tabs). False if it is not valid."""
+        """Switches to the library in `path` (in every tab). False if it is not valid."""
         folder = str(path or "").strip().strip('"')
         previous = self.library
         self.settings.library = folder
@@ -157,6 +194,7 @@ class PersonalLibraryApp:
         changed = previous != self.library
         self.library_picker.refresh()
         self.import_tab.refresh_library()
+        self.settings_tab.refresh()
         self.export_tab.on_library_changed(changed)
         await self.gallery.on_library_changed(error)
         return self.library is not None
@@ -169,14 +207,14 @@ class PersonalLibraryApp:
 
     def save(self) -> None:
         """Each tab stores its own fields in the settings; then the file is written."""
-        for tab in (self.import_tab, self.export_tab, self.gallery):
+        for tab in (self.import_tab, self.export_tab, self.gallery, self.settings_tab):
             tab.store(self.settings)
         save_settings(self.settings)
 
     def log(self, message: str, error: bool = False) -> None:
         """Logs the message and shows the latest one in the status bar."""
         (logger.warning if error else logger.info)(message)
-        color = ft.Colors.RED_700 if error else None
+        color = ft.Colors.ERROR if error else None
         self.log_view.controls.append(ft.Text(message, size=12, color=color, selectable=True))
         del self.log_view.controls[:-MAX_LOG_LINES]
         self.status_text.value, self.status_text.color = message, color
@@ -248,6 +286,26 @@ class PersonalLibraryApp:
         self.log_panel.visible = not self.log_panel.visible
         self.page.update()
 
+    def on_toggle_theme(self, _event: Any) -> None:
+        """The moon/sun button of the header: dark mode on/off (remembered next time)."""
+        self.settings.dark_mode = not self.settings.dark_mode
+        self.save()
+        self._apply_theme_mode()
+        # The theme roles follow the mode on their own; the colours with a meaning (ok,
+        # warning, done) have a shade per mode, so what uses them is painted again.
+        self.library_picker.restyle()
+        self.import_tab.refresh()
+        self.export_tab.refresh()
+        self.gallery.restyle()
+        self.settings_tab.refresh()
+        self.page.update()
+
+    def _apply_theme_mode(self) -> None:
+        dark = self.settings.dark_mode
+        theme.set_dark(self.page, dark)
+        self.btn_theme.icon = ft.Icons.LIGHT_MODE if dark else ft.Icons.DARK_MODE
+        self.btn_theme.tooltip = "Modo claro" if dark else "Modo escuro"
+
     def on_cancel(self, _event: Any) -> None:
         self.cancel_event.set()
         self.status_text.value = "Cancelando…"
@@ -257,8 +315,7 @@ class PersonalLibraryApp:
 async def main(page: ft.Page) -> None:
     """Entry point passed to `ft.run`."""
     page.title = APP_NAME
-    page.theme_mode = ft.ThemeMode.LIGHT
-    page.theme = ft.Theme(color_scheme_seed=ft.Colors.INDIGO)
+    theme.setup(page)  # light until the app reads the settings (dark_mode)
     page.padding = 12
     try:
         page.window.width, page.window.height = 1200, 860

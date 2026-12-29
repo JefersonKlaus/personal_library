@@ -16,6 +16,7 @@ from xml.sax.saxutils import escape, quoteattr
 
 from ..core.text import title_sort
 from ..parsing.people import author_sort
+from .database import LibraryBook
 from .manager import OPF_META_PREFIX, OPF_TRUSTED_SCHEME
 
 # Most common 2-letter codes converted to the 3-letter ones the library uses.
@@ -49,6 +50,19 @@ class OpfData:
     publisher: str = ""
     identifiers: dict[str, str] = field(default_factory=dict)  # {'isbn': '978...'}
     comments: str = ""  # HTML
+
+
+def book_opf_data(book: LibraryBook) -> OpfData:
+    """All the metadata of a book of the library, as it is there (for the exported OPF
+    and for converting the book)."""
+    return OpfData(
+        title=book.title, authors=book.authors or ["Unknown"],
+        author_sort=book.author_sort, title_sort=book.title_sort,
+        uid_seed=f"library-book:{book.id}:{book.title}",
+        pubdate=book.pubdate.isoformat() if book.pubdate else "",
+        languages=book.languages, tags=book.tags, series=book.series,
+        series_index=book.series_index, publisher=book.publisher,
+        identifiers=book.identifiers, comments=book.comments)
 
 
 def render_opf(data: OpfData, cover_name: str | None = None) -> str:

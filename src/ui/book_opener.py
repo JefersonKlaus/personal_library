@@ -17,6 +17,7 @@ from ..library.database import LibraryBook
 from ..pdf.pdf_pages import PdfOpenError, PdfPages, check_pdf
 from .reader import ReaderView
 from .reader_launcher import ERRORS_FILE, open_window
+from .theme import is_dark
 
 if TYPE_CHECKING:  # for the editor only; avoids a circular import
     from .app import PersonalLibraryApp
@@ -55,7 +56,8 @@ class BookOpener:
         """Starts the reader window; False (message shown) when it cannot be started."""
         page = self.app.page
         try:
-            process = open_window(path, book.title, getattr(page.window, "height", None))
+            process = open_window(path, book.title, getattr(page.window, "height", None),
+                                  is_dark(page))
         except OSError as exc:
             self.app.log(f"Não foi possível abrir uma janela de leitura ({exc}); o livro "
                          "foi aberto aqui mesmo.")

@@ -18,10 +18,14 @@ logger = logging.getLogger(__name__)
 class Settings:
     """What the app remembers between one run and the next."""
 
-    library: str = ""  # library used by the three tabs
+    library: str = ""  # library used by the whole app
+    setup_done: bool = False  # the first-run screen (Configurações) was completed
     cli_path: str = ""  # library tool, when it is not found on its own
     destination: str = ""  # folder of the Export tab
+    import_destination: str = "current"  # Importar, item 3: "current" or "other" library
+    import_folder: str = ""  # ...and the folder of "other" (a library, or where to create one)
     gallery_sort: str = "added"
+    dark_mode: bool = False  # the moon button in the header
     export_folder_per_book: bool = True
     export_opf: bool = True
     export_cover: bool = True

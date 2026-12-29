@@ -1,4 +1,4 @@
-"""Choosing the library: warning, known libraries, choose, create and switch."""
+"""Choosing the library (Configurações): warning, known libraries, choose, type, create."""
 import asyncio
 import inspect
 
@@ -8,7 +8,7 @@ from src.library.manager import DATABASE_FILE, DEFAULT_LIBRARY_NAME
 
 def test_asks_for_a_library_when_there_is_none(app):
     picker = app.library_picker
-    assert picker.is_open and not picker.current_row.visible
+    assert not picker.valid and picker.icon.icon == "WARNING_AMBER"
     assert picker.title.value == "Nenhuma biblioteca escolhida ainda."
     assert app.import_tab.btn_import.disabled
     app.settings.library = "/caminho/que/sumiu"
@@ -30,8 +30,9 @@ def test_use_a_known_library(app, ui, make_library, tmp_path, monkeypatch):
     assert inspect.iscoroutinefunction(use.on_click)
     asyncio.run(use.on_click(None))
     assert app.library == root and app.settings.library == str(root)
-    assert not app.library_picker.is_open and app.library_picker.current_row.visible
-    assert app.library_picker.current_text.value == f"Os livros vão para {root}"
+    assert app.library_picker.valid and app.library_picker.path_field.value == str(root)
+    assert app.library_picker.title.value == f"Biblioteca em uso: {root}"
+    assert app.import_tab.destination.library_text.value == str(root)  # Importar, item 3
     assert "Calibre" not in ui.library_picker.IN_USE_HINT  # generic advice
     assert "outro programa" in ui.library_picker.IN_USE_HINT
 
@@ -47,14 +48,20 @@ def test_choose_existing_library_accepts_parent_folder(app, make_library, tmp_pa
     assert app.library == root  # keeps the previous one
 
 
-def test_switch_and_cancel(app, make_library, tmp_path):
-    root = make_library(tmp_path / "lib")
-    asyncio.run(app.library_picker.use(root))
-    app.library_picker.on_switch(None)
-    assert app.library_picker.is_open and app.library_picker.btn_cancel.visible
-    assert app.library_picker.title.value == f"Trocar de biblioteca (atual: {root})"
-    app.library_picker.on_cancel(None)
-    assert not app.library_picker.is_open
+def test_typed_folder(app, make_library, tmp_path):
+    """A pasted path: checked before switching, so a wrong one keeps the library in use."""
+    picker = app.library_picker
+    root = make_library(tmp_path / "Documentos" / DEFAULT_LIBRARY_NAME)
+    picker.path_field.value = f'"{tmp_path / "Documentos"}"'  # the folder above is fine too
+    asyncio.run(picker.on_use_typed(None))
+    assert app.library == root
+    picker.path_field.value = str(tmp_path / "vazia")
+    asyncio.run(picker.on_use_typed(None))
+    assert "não é uma biblioteca" in log_lines(app)[-1]
+    assert app.library == root and app.settings.library == str(root)
+    picker.path_field.value = "  "
+    asyncio.run(picker.on_use_typed(None))
+    assert log_lines(app)[-1] == "Informe a pasta da biblioteca."
 
 
 def test_create_new_library(app, make_library, tmp_path, fake_cli):
@@ -81,7 +88,7 @@ def test_create_new_library(app, make_library, tmp_path, fake_cli):
     assert inspect.iscoroutinefunction(create_button.on_click)
     asyncio.run(create_button.on_click(None))
     assert created == [busy / DEFAULT_LIBRARY_NAME]
-    assert app.library == busy / DEFAULT_LIBRARY_NAME and not app.library_picker.is_open
+    assert app.library == busy / DEFAULT_LIBRARY_NAME and app.library_picker.valid
     assert "Alternar/criar biblioteca" in log_lines(app)[-1]
 
 

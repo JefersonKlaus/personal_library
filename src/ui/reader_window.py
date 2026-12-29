@@ -19,19 +19,19 @@ from ..core.logging_setup import setup_logging
 from ..core.paths import LOG_FILE
 from ..pdf.pdf_pages import PdfOpenError, PdfPages
 from .reader import ReaderView
+from . import theme
 from .reader_launcher import DEFAULT_HEIGHT, MODULE
 
 logger = logging.getLogger(__name__)
 
 
-def reader_app(path: Path, title: str, width: int = 0,
-               height: int = 0) -> Callable[[ft.Page], Awaitable[None]]:
-    """The `main` of the reader window, for `ft.run`."""
+def reader_app(path: Path, title: str, width: int = 0, height: int = 0,
+               dark: bool = False) -> Callable[[ft.Page], Awaitable[None]]:
+    """The `main` of the reader window, for `ft.run` (`dark`: the app is in dark mode)."""
 
     async def main(page: ft.Page) -> None:
         page.title = title
-        page.theme_mode = ft.ThemeMode.LIGHT
-        page.theme = ft.Theme(color_scheme_seed=ft.Colors.INDIGO)
+        theme.setup(page, dark)
         page.padding = 8
         try:
             page.window.width, page.window.height = width or 690, height or DEFAULT_HEIGHT
@@ -42,7 +42,7 @@ def reader_app(path: Path, title: str, width: int = 0,
             pages = await asyncio.to_thread(PdfPages, path)
         except PdfOpenError as exc:  # checked by the app already; only if it changed since
             page.add(ft.Text(f"Não foi possível abrir {path.name}: {exc}",
-                             color=ft.Colors.RED_700))
+                             color=ft.Colors.ERROR))
             return
 
         async def close_window() -> None:
@@ -69,11 +69,12 @@ def run(argv: list[str] | None = None) -> int:
     parser.add_argument("--title", default="")
     parser.add_argument("--width", type=int, default=0)
     parser.add_argument("--height", type=int, default=0)
+    parser.add_argument("--dark", action="store_true", help="modo escuro, como o app")
     args = parser.parse_args(argv)
     # A log of its own: two processes rotating the same file could lose lines.
     setup_logging(LOG_FILE.with_name("reader.log"))
-    ft.run(reader_app(args.pdf, args.title or args.pdf.stem, args.width, args.height),
-           no_cdn=True)
+    ft.run(reader_app(args.pdf, args.title or args.pdf.stem, args.width, args.height,
+                      args.dark), no_cdn=True)
     return 0
 
 

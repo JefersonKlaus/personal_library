@@ -45,7 +45,7 @@ def test_invalid_value_keeps_the_dialog_open(app, make_library, tmp_path, fake_c
     dialog = open_edit_dialog(app, app.gallery.cards[0])
     dialog.fields["year"].value = "ontem"
     asyncio.run(dialog.save(None))
-    assert dialog.error.visible and "Ano inválido" in dialog.error.value
+    assert dialog.error_banner.visible and "Ano inválido" in dialog.error.value
     assert len(app.page.dialogs) == 1 and cli.calls == []  # fix it and save again
     dialog.fields["year"].value = "2001"
     asyncio.run(dialog.save(None))
@@ -124,3 +124,93 @@ def test_edit_without_the_library_tool_says_so(app, make_library, tmp_path, fake
     dialog.fields["publisher"].value = "Nova"
     asyncio.run(dialog.save(None))
     assert "não encontrado: instale-o para alterar a biblioteca" in log_lines(app)[-1]
+
+
+# ---------------------------------------------------------------- errors, easy to see
+
+def test_invalid_value_is_shown_on_top_and_marks_its_field(app, make_library, tmp_path,
+                                                           fake_cli):
+    open_library(app, make_library, tmp_path)
+    fake_cli.set(RecordingCli())
+    dialog = open_edit_dialog(app, app.gallery.cards[0])
+    assert not dialog.error_banner.visible
+    # the banner is the first thing in the dialog, outside the scrolling form
+    assert dialog.dialog.content.content.controls[0] is dialog.error_banner
+    dialog.fields["languages"].value = "português"
+    asyncio.run(dialog.save(None))
+    assert dialog.error_banner.visible
+    assert dialog.error.value.startswith("Idioma inválido: 'português'")
+    assert dialog.fields["languages"].error == dialog.error.value  # the field, in red
+    assert all(not field.error for key, field in dialog.fields.items() if key != "languages")
+    dialog.fields["languages"].on_change(None)  # typing again clears the mark
+    assert dialog.fields["languages"].error is None and not dialog.error_banner.visible
+
+
+def test_several_books_without_ticks(app, make_library, tmp_path, fake_cli):
+    open_library(app, make_library, tmp_path)
+    gallery = app.gallery
+    gestures(gallery.cards[0])[0](None)
+    press_ctrl(app)
+    gestures(gallery.cards[1])[0](None)
+    press_ctrl(app, down=False)
+    dialog = open_edit_dialog(app, gallery.cards[0])
+    assert dialog.dialog.content.content.controls[0] is dialog.error_banner
+    asyncio.run(dialog.save(None))
+    assert dialog.error.value == "Marque pelo menos um campo para gravar."
+    assert not any(field.error for field in dialog.fields.values())  # no field to blame
+
+
+def test_library_refusing_keeps_the_dialog_and_the_typing(app, make_library, tmp_path,
+                                                          fake_cli):
+    """E.g. the library is open in another program: the reason shows up in the dialog,
+    which stays open with what was typed, to save again once it is closed."""
+    open_library(app, make_library, tmp_path)
+    card = app.gallery.cards[0]
+    cli = RecordingCli(fail_ids={card.book.id}, error="A biblioteca está sendo usada")
+    fake_cli.set(cli)
+    dialog = open_edit_dialog(app, card)
+    dialog.fields["publisher"].value = "Editora Nova"
+    asyncio.run(dialog.save(None))
+    assert len(app.page.dialogs) == 1 and dialog.error_banner.visible
+    assert dialog.error.value == "Não foi possível gravar: A biblioteca está sendo usada"
+    assert dialog.fields["publisher"].value == "Editora Nova"  # nothing lost
+    assert dialog.btn_save.content == "Salvar" and not dialog.btn_save.disabled
+    cli.fail_ids.clear()  # the other program was closed
+    asyncio.run(dialog.save(None))
+    assert app.page.dialogs == [] and cli.calls[-1][1] == {"publisher": "Editora Nova"}
+
+
+def test_some_books_failing(app, make_library, tmp_path, fake_cli):
+    open_library(app, make_library, tmp_path)
+    gallery = app.gallery
+    gestures(gallery.cards[0])[0](None)
+    press_shift(app)
+    gestures(gallery.cards[2])[0](None)
+    press_shift(app, down=False)
+    fake_cli.set(RecordingCli(fail_ids={card.book.id for card in gallery.cards[:2]}))
+    dialog = open_edit_dialog(app, gallery.cards[1])
+    dialog.fields["publisher"].value = "Editora Nova"
+    dialog.fields["publisher"].on_change(None)
+    asyncio.run(dialog.save(None))
+    assert dialog.error.value == ("Não foi possível gravar em 2 de 3 livros: biblioteca em "
+                                  "uso. O outro foi gravado.")  # the reason only once
+
+
+def test_missing_library_tool_is_shown_in_the_dialog(app, make_library, tmp_path, fake_cli):
+    open_library(app, make_library, tmp_path)
+    fake_cli.set(None)
+    dialog = open_edit_dialog(app, app.gallery.cards[0])
+    dialog.fields["publisher"].value = "Editora Nova"
+    asyncio.run(dialog.save(None))
+    assert len(app.page.dialogs) == 1 and "não encontrado" in dialog.error.value
+
+
+def test_cancel_while_saving_stops_the_writing(app, make_library, tmp_path, fake_cli):
+    open_library(app, make_library, tmp_path)
+    dialog = open_edit_dialog(app, app.gallery.cards[0])
+    dialog.saving = True
+    dialog.on_cancel(None)
+    assert app.cancel_event.is_set() and len(app.page.dialogs) == 1  # stops, stays open
+    dialog.saving = False
+    dialog.on_cancel(None)
+    assert app.page.dialogs == []

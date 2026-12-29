@@ -31,7 +31,8 @@ def cover_view(book: LibraryBook, data: bytes | None, big: bool = False) -> ft.C
         # Background image: fills the whole frame, so the covers of the grid are all the
         # same size even with different aspect ratios.
         return ft.Container(image=ft.DecorationImage(src=data, fit=ft.BoxFit.COVER),
-                            border_radius=6, border=ft.Border.all(1, ft.Colors.GREY_300), **size)
+                            border_radius=6,
+                            border=ft.Border.all(1, ft.Colors.OUTLINE_VARIANT), **size)
     return ft.Container(
         bgcolor=placeholder_color(book.title), border_radius=6, padding=10, **size,
         alignment=ft.Alignment.CENTER,
@@ -66,8 +67,8 @@ class BookCard:
 
     Like in a file manager: one click selects (Shift+click selects a range: that is up to
     `on_select`); two clicks, or right button > Abrir, open the details window; right
-    button > Editar metadados calls `on_edit`. The right button calls `on_context` first,
-    so it can keep a selection of several books.
+    button > Editar metadados calls `on_edit`, and Converter para EPUB `on_convert`. The
+    right button calls `on_context` first, so it can keep a selection of several books.
 
     The double click is detected here, not with the on_double_tap of the GestureDetector:
     with on_double_tap present, Flutter holds every left click for ~300 ms waiting for a
@@ -77,7 +78,7 @@ class BookCard:
 
     def __init__(self, book: LibraryBook, cover: bytes | None, selected: bool,
                  on_select: Handler, on_open: Handler, on_context: Handler,
-                 on_edit: Handler) -> None:
+                 on_edit: Handler, on_convert: Handler) -> None:
         self.book = book
         self.on_select, self.on_open = on_select, on_open
         self._last_tap: float | None = None  # time of the previous click (double click)
@@ -94,7 +95,8 @@ class BookCard:
                 ft.Container(height=34, content=ft.Text(
                     book.title, size=12, weight=ft.FontWeight.BOLD, max_lines=2,
                     overflow=ft.TextOverflow.ELLIPSIS)),
-                ft.Text(book.authors_text, size=11, color=ft.Colors.GREY_700, max_lines=1,
+                ft.Text(book.authors_text, size=11, color=ft.Colors.ON_SURFACE_VARIANT,
+                        max_lines=1,
                         overflow=ft.TextOverflow.ELLIPSIS),
             ], spacing=3, expand=True))
         self.set_selected(selected)
@@ -106,6 +108,8 @@ class BookCard:
                 ft.PopupMenuItem(content="Abrir", icon=ft.Icons.OPEN_IN_NEW, on_click=on_open),
                 ft.PopupMenuItem(content="Editar metadados", icon=ft.Icons.EDIT_NOTE,
                                  on_click=on_edit),
+                ft.PopupMenuItem(content="Converter para EPUB", icon=ft.Icons.TRANSFORM,
+                                 on_click=on_convert),
             ])
 
     def on_tap_down(self, event: Any) -> None:
@@ -123,9 +127,9 @@ class BookCard:
     def set_selected(self, selected: bool) -> None:
         self.selected = selected
         # The border is always there (transparent): selecting does not change the card size.
-        self.frame.bgcolor = ft.Colors.INDIGO_100 if selected else None
+        self.frame.bgcolor = ft.Colors.PRIMARY_CONTAINER if selected else None
         self.frame.border = ft.Border.all(
-            2, ft.Colors.INDIGO_400 if selected else ft.Colors.TRANSPARENT)
+            2, ft.Colors.PRIMARY if selected else ft.Colors.TRANSPARENT)
 
 
 def details_rows(book: LibraryBook) -> list[tuple[str, str]]:

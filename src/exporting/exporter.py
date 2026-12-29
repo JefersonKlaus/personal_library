@@ -21,7 +21,7 @@ from ..core.models import Status
 from ..core.text import book_stem, fold, sanitize_component
 from ..library.database import LibraryBook
 from ..library.location import find_library_root
-from ..library.opf import OpfData, render_opf
+from ..library.opf import book_opf_data, render_opf
 
 logger = logging.getLogger(__name__)
 ProgressFn = Callable[[int, int, str], None]
@@ -63,18 +63,6 @@ class ExportReport:
     cancelled: bool = False
     manifest: Path | None = None
     errors: list[str] = field(default_factory=list)
-
-
-def book_opf_data(book: LibraryBook) -> OpfData:
-    """All the metadata of the book, as it is in the library."""
-    return OpfData(
-        title=book.title, authors=book.authors or ["Unknown"],
-        author_sort=book.author_sort, title_sort=book.title_sort,
-        uid_seed=f"library-book:{book.id}:{book.title}",
-        pubdate=book.pubdate.isoformat() if book.pubdate else "",
-        languages=book.languages, tags=book.tags, series=book.series,
-        series_index=book.series_index, publisher=book.publisher,
-        identifiers=book.identifiers, comments=book.comments)
 
 
 # ---------------------------------------------------------------- planning

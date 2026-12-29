@@ -46,7 +46,7 @@ class ReaderView:
         self.image = ft.Image(src=b"", fit=ft.BoxFit.CONTAIN, gapless_playback=True,
                               expand=True, visible=False)
         self.loading = ft.ProgressRing(width=36, height=36)
-        self.message = ft.Text(size=13, color=ft.Colors.RED_700, visible=False,
+        self.message = ft.Text(size=13, color=ft.Colors.ERROR, visible=False,
                                text_align=ft.TextAlign.CENTER)
         self.page_field = ft.TextField(value="1", width=72, dense=True,
                                        text_align=ft.TextAlign.CENTER,
@@ -73,7 +73,7 @@ class ReaderView:
                                  self.page_field, self.count_text, self.btn_next,
                                  self.btn_last])
         sheet = ft.Container(
-            expand=True, bgcolor=ft.Colors.GREY_200, border_radius=8, padding=8,
+            expand=True, bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST, border_radius=8, padding=8,
             alignment=ft.Alignment.CENTER,
             content=ft.Stack(expand=True, alignment=ft.Alignment.CENTER,
                              controls=[self.image, self.loading, self.message]))

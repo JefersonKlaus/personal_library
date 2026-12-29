@@ -121,6 +121,19 @@ def test_validate_checks_everything_before_writing():
     editor.validate({"series_index": "2", "identifiers": "isbn:1"}, 1)  # one book: fine
 
 
+def test_errors_say_which_field_they_are_about():
+    """The dialog marks that field in red."""
+    with pytest.raises(MetadataError) as caught:
+        editor.validate({"title": "Novo", "year": "ontem"}, 1)
+    assert caught.value.field == "year"
+    with pytest.raises(MetadataError) as caught:
+        editor.validate({"identifiers": "isbn:1"}, 2)
+    assert caught.value.field == "identifiers"
+    with pytest.raises(MetadataError) as caught:
+        editor.validate({}, 1)
+    assert caught.value.field is None  # about no field in particular
+
+
 # ---------------------------------------------------------------- writing
 
 def test_apply_changes_to_several_books(tmp_path):
@@ -131,9 +144,17 @@ def test_apply_changes_to_several_books(tmp_path):
     assert cli.calls == [(1, {"publisher": "Outra"}), (3, {"publisher": "Outra"})]
     assert (report.total, report.done, report.unchanged, report.failed) == (3, 1, 1, 1)
     assert report.errors == ["Dom Casmurro: biblioteca em uso"]
+    assert report.reasons == ["biblioteca em uso"]
     assert [done for done, _total, _title in progress] == [1, 2, 3]
     assert report.summary() == ("Metadados gravados em 1 de 3 livro(s); 1 já estavam "
                                 "assim; 1 com erro.")
+
+
+def test_the_same_reason_is_kept_once(tmp_path):
+    books = [_book(id=1), _book(id=2), _book(id=3)]
+    report = editor.apply_changes(RecordingCli(fail_ids={1, 2, 3}), tmp_path, books,
+                                  {"publisher": "Outra"})
+    assert len(report.errors) == 3 and report.reasons == ["biblioteca em uso"]
 
 
 def test_invalid_value_writes_nothing(tmp_path):

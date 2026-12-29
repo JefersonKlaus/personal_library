@@ -41,7 +41,7 @@ def test_quick_clicks_on_two_different_cards_do_not_open(app, make_library, tmp_
     assert second.selected and not first.selected and app.page.dialogs == []
 
 
-def test_right_button_menu_has_edit_metadata(app, make_library, tmp_path):
+def test_right_button_menu_has_edit_metadata_and_convert(app, make_library, tmp_path):
     open_library(app, make_library, tmp_path)
     items = [item.content for item in app.gallery.cards[0].control.secondary_items]
-    assert items == ["Abrir", "Editar metadados"]
+    assert items == ["Abrir", "Editar metadados", "Converter para EPUB"]
