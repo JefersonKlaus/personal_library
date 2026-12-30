@@ -324,7 +324,8 @@ importing or renaming.
 ### 3. Exportar (export)
 
 Tick the books of the library (they all start ticked; the filter and "Marcar/Desmarcar todos"
-help you choose), choose the destination folder and click **Exportar**. Each book becomes:
+help you choose), choose the destination folder and click **Exportar**. Books in a series show
+their volume next to the title (`One Punch Man · Vol. 18 — ONE`). Each book becomes:
 
 ```
 Autor/Título/Título - Autor.pdf     (and the other formats the book has)

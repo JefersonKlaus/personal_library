@@ -23,6 +23,13 @@ def test_lists_library_books_all_selected(app, make_library, tmp_path):
     assert tab.summary.value == "4 de 4 livro(s) marcados para exportar"
 
 
+def test_rows_show_the_volume_of_books_in_a_series(app, make_library, tmp_path):
+    open_library(app, make_library, tmp_path)
+    titles = [row.controls[1].controls[0].value for row in app.export_tab.list_view.controls]
+    assert "Dom Casmurro · Vol. 1 — Machado de Assis" in titles
+    assert "The Hobbit — J. R. R. Tolkien" in titles  # no series: no number
+
+
 def test_filter_and_select_all(app, make_library, tmp_path):
     open_library(app, make_library, tmp_path)
     tab = app.export_tab

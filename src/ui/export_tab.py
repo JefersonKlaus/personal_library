@@ -124,11 +124,14 @@ class ExportTab:
         detail = ", ".join(sorted(book.formats)) or "sem arquivo"
         if message:
             detail += f" · {message}"
+        title = book.title
+        if book.series:  # volumes usually share the same title: the number tells them apart
+            title += f" · Vol. {book.series_index:g}"
         controls: list[ft.Control] = [
             ft.Checkbox(value=book.id in self.selected,
                         on_change=lambda e, item=book: self.toggle(item, bool(e.control.value))),
             ft.Column(controls=[
-                ft.Text(f"{book.title} — {book.authors_text}", size=13, max_lines=1,
+                ft.Text(f"{title} — {book.authors_text}", size=13, max_lines=1,
                         overflow=ft.TextOverflow.ELLIPSIS),
                 ft.Text(detail, size=11, color=ft.Colors.ON_SURFACE_VARIANT, max_lines=1,
                         overflow=ft.TextOverflow.ELLIPSIS),
